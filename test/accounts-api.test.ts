@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Account, AccountMappingCandidate, AccountMergePreview, AccountProjection, ReviewedReconciliationCase, TransferLink } from "../shared/contracts/accounts";
 import type { Transaction } from "../shared/contracts/transaction";
 import { createApp } from "../src/app";
+import { listTransferSuggestions } from "../src/features/accounts/transfers.routes";
 import { createMemoryStorage } from "../src/infrastructure/storage.memory";
 
 function setup(userId: string, seed: Transaction[] = [], accountLedgerEnabled = true) {
@@ -60,6 +61,12 @@ describe("accounts and transfers HTTP", () => {
     expect((await storage.transactions.listVerified()).map((item) => item.kind).sort()).toEqual(["fee", "transfer_in", "transfer_out"]);
     expect(await (await send("/accounts")).json()).toMatchObject({ totalRial: 19_990_000 });
     expect((await send(`/transfers/${link.id}/link`, "DELETE")).status).toBe(200);
+    const ledger = await storage.transactions.listVerified();
+    const accounts = await storage.accounts!.list();
+    expect(listTransferSuggestions(ledger, accounts, [link], 5_000_000, 10)).toEqual([]);
+    expect(listTransferSuggestions(ledger, accounts, [], 5_000_000, 10)).toMatchObject([
+      { out: { id: link.outTxId }, incoming: { id: link.inTxId } },
+    ]);
     const query = await send(`/transfers/match?outTxId=${link.outTxId}`);
     expect(await query.json()).toMatchObject({ candidates: [{ inTxId: link.inTxId }] });
     const match = { inTxId: link.inTxId, outTxId: link.outTxId };

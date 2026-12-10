@@ -26,6 +26,31 @@ export function isCandidate(out: Transaction, incoming: Transaction, accounts: A
     Math.abs(Date.parse(out.occurredAt) - Date.parse(incoming.occurredAt)) <= transferWindowMs;
 }
 
+export function listTransferSuggestions(
+  ledger: Transaction[], accounts: Account[], links: TransferLink[], amountRial: number | undefined, limit: number,
+) {
+  const claimed = new Set(links.flatMap((link) => [link.outTxId, link.inTxId]));
+  const incomingByAmount = new Map<number, Transaction[]>();
+  const available = ledger.filter((item) => item.status === "verified" && !claimed.has(item.id) &&
+    (amountRial === undefined || item.amountRial === amountRial) && !item.dateWasInferred);
+  for (const item of available) {
+    if (item.kind !== "transfer_in") continue;
+    const bucket = incomingByAmount.get(item.amountRial) ?? [];
+    bucket.push(item);
+    incomingByAmount.set(item.amountRial, bucket);
+  }
+  const candidates: Array<{ out: Transaction; incoming: Transaction }> = [];
+  for (const out of available) {
+    if (out.kind !== "transfer_out" && out.kind !== "cash_withdrawal") continue;
+    for (const incoming of incomingByAmount.get(out.amountRial) ?? []) {
+      if (!isCandidate(out, incoming, accounts)) continue;
+      candidates.push({ out, incoming });
+      if (candidates.length === limit) return candidates;
+    }
+  }
+  return candidates;
+}
+
 export function createTransferRoutes(accounts: AccountStorage, transactions: TransactionStorage) {
   return async function transferRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/transfers" && request.method === "GET" && transactions.listTransferLinks) {

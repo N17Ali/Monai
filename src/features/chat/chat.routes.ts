@@ -7,10 +7,12 @@ import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai
 import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../../../shared/contracts/ai-widget";
 import { ApiError } from "../../../shared/contracts/api";
 import type { Transaction } from "../../../shared/contracts/transaction";
-import { rialToToman } from "../../../shared/money";
+import { rialToToman, tomanToRial } from "../../../shared/money";
+import { formatJalaliDateTime } from "../../../shared/parsing/jalali";
 import { withLegacyBalances } from "../../../shared/parsing/balance";
 import type { AccountStorage } from "../accounts/accounts.storage";
 import { accountClosingSeries, projectAccounts } from "../accounts/ledger";
+import { listTransferSuggestions } from "../accounts/transfers.routes";
 import { parseJson } from "../../shared/http";
 import { createMemoryChatAdmission, type ChatAdmission } from "./chat.admission";
 import type { ChatStorage } from "./chat.storage";
@@ -106,6 +108,24 @@ export function createChatRoutes(options: {
           list_notes: createListNotesTool(transactions),
           list_transaction_items: createTransactionItemsTool(transactions),
           get_account_balances: createAccountBalancesTool(transactions, projection),
+          ...(accounts?.length ? {
+            list_transfer_candidates: tool({
+              description: "Read possible unconfirmed internal transfer pairs to review in Settings. No writes.",
+              inputSchema: z.strictObject({ amountToman: z.number().positive().max(Number.MAX_SAFE_INTEGER / 10).optional() }),
+              execute: async ({ amountToman }) => {
+                const masked = new Map(accounts.map((item) => [item.id, item.maskedIdentifier ? `••••${item.maskedIdentifier.slice(-4)}` : null]));
+                return { candidates: listTransferSuggestions(
+                  transactions, accounts, links ?? [], amountToman === undefined ? undefined : tomanToRial(amountToman), 10,
+                ).map(({ out, incoming }) => ({
+                  from: out.accountRef ? masked.get(out.accountRef) : null,
+                  to: incoming.accountRef ? masked.get(incoming.accountRef) : null,
+                  amountToman: rialToToman(out.amountRial),
+                  sentAt: formatJalaliDateTime(out.occurredAt),
+                  receivedAt: formatJalaliDateTime(incoming.occurredAt),
+                })) };
+              },
+            }),
+          } : {}),
           ...(config.chatGenui ? { [FINANCIAL_WIDGET_TOOL]: createFinancialWidgetTool(transactions, {
             categories,
             getForecast: options.getForecast,
