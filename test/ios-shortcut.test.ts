@@ -62,7 +62,7 @@ function setup(backend: "memory" | "d1" = "memory") {
   const issueDevice = async (owner = "alice") => {
     const response = await request(devices, { method: "POST", owner, body: { name: "iPhone" } });
     expect(response.status).toBe(201);
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     return await response.json() as { token: string; device: { id: string; lastUsedAt: string | null } };
   };
   const post = (token: string, body: unknown) => request(capture, { method: "POST", token, body });
