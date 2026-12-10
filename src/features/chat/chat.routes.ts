@@ -38,7 +38,7 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
       return Response.json({ status: "removed" });
     }
     if (path === "/api/chat/messages" && request.method === "GET") {
-      const conversationId = new URL(request.url).searchParams.get("conversationId");
+      const conversationId = new URL(request.url).searchParams.get("conversationId") ?? "conversation-1";
       if (!conversationId || !(await chat.hasConversation(conversationId))) {
         throw new ApiError(404, "گفت‌وگو پیدا نشد");
       }
