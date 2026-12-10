@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/shared/api/client";
 import { categoriesQuery, categoryKeys, categoryRulesQuery } from "./api";
+import { BulkCategoryReview } from "./bulk-category-review";
 
 const labels = { expense: "هزینه", income: "درآمد", other: "سایر" };
 const selectClass = "min-h-10 rounded-lg border border-border bg-surface px-3 text-sm";
@@ -93,5 +94,6 @@ export function CategorySettings() {
       </li>)}
     </ul>
     {(save.error || patch.error || rule.error) && <p className="text-sm text-expense" role="alert">{(save.error ?? patch.error ?? rule.error)?.message}</p>}
+    <BulkCategoryReview categories={items} />
   </section>;
 }
