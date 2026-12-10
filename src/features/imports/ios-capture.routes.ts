@@ -6,10 +6,17 @@ import { importBankMessage, sha256 } from "./import.service";
 import type { DeviceCredential, DeviceStorage } from "./ios-device.storage";
 
 const capturePath = "/api/imports/ios-shortcut";
+const captureTestPath = `${capturePath}/test`;
 const devicesPath = "/api/imports/ios-devices";
 const windowMs = 60_000;
 const bodyLimit = 32 * 1024;
 const credentialLifetimeMs = 90 * 86_400_000;
+
+export function isIosCaptureDeviceRequest(request: Pick<Request, "method" | "url">) {
+  if (request.method !== "POST") return false;
+  const { pathname } = new URL(request.url);
+  return pathname === capturePath || pathname === captureTestPath;
+}
 
 export type IosCaptureOptions = {
   devices: DeviceStorage;
@@ -136,7 +143,7 @@ export function createIosCaptureRoutes(options: IosCaptureOptions) {
   }
 
   return async function iosCaptureRoutes(request: Request, path: string) {
-    if (path === capturePath || path === `${capturePath}/test`) return capture(request, path !== capturePath);
+    if (path === capturePath || path === captureTestPath) return capture(request, path === captureTestPath);
     if (path === devicesPath || path.startsWith(`${devicesPath}/`)) return manage(request, path);
     return null;
   };

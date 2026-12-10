@@ -84,10 +84,10 @@ export function IosShortcutSettings({ devices }: { devices: Device[] }) {
                 <Input className="mt-2 font-mono" dir="ltr" readOnly value={issued.token} />
               </label>
               <ol className="list-decimal space-y-2 ps-5">
-                <li>در Shortcuts میانبری بساز که ورودی Text را بپذیرد. برای اجرای دستی، اگر ورودی خالی است متن Clipboard را بگیر.</li>
+                <li>در Shortcuts میانبر «ثبت پیام بانکی مونای» را بساز. با If بررسی کن که Shortcut Input مقدار دارد. اگر خالی است، Stop This Shortcut را اجرا کن. متن را با Get Text from Input بگیر.</li>
                 <li>در Get Contents of URL، نشانی <code className="break-all" dir="ltr">{location.origin + capturePath}</code> را با روش POST تنظیم کن.</li>
-                <li>سربرگ Authorization را با مقدار «Bearer » و سپس کلید تنظیم کن. در بدنهٔ JSON کلید <code>text</code> را روی متن ورودی بگذار.</li>
-                <li>برای آزمایش روی آیفون، همین عمل را با نشانی <code className="break-all" dir="ltr">{location.origin + capturePath + "/test"}</code> و بدون متن پیام اجرا کن. پاسخ موفق حاوی <code>connected</code> است.</li>
+                <li>سربرگ Authorization را با مقدار «Bearer » و سپس کلید تنظیم کن. در Request Body گزینهٔ JSON را انتخاب کن. یک فیلد Text با کلید <code>text</code> بساز و مقدار را به خروجی Get Text from Input وصل کن.</li>
+                <li>برای آزمایش روی آیفون، درخواست POST با همان سربرگ را به نشانی <code className="break-all" dir="ltr">{location.origin + capturePath + "/test"}</code> بفرست. بدنه را خالی بگذار. پاسخ موفق حاوی <code>connected</code> است.</li>
               </ol>
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => test.mutate()} type="button" variant="secondary">آزمایش کلید در مرورگر</Button>
@@ -101,8 +101,9 @@ export function IosShortcutSettings({ devices }: { devices: Device[] }) {
               <h3 className="font-semibold">راه‌اندازی خودکارسازی شخصی</h3>
               <ol className="list-decimal space-y-2 ps-5">
                 <li>در بخش Automation، محرک Message را انتخاب کن. فرستندهٔ بانک و در صورت امکان بخشی از متن را مشخص کن.</li>
-                <li>در صورت وجود، Run Immediately را انتخاب کن. عمل Run Shortcut را اضافه کن و اگر متن پیام در دسترس است آن را به میانبر بفرست.</li>
-                <li>با پیام بانکی بدون رمز آزمایش کن و صندوق بررسی مونای را ببین. ممکن است اجرای خودکار در حالت قفل یا دسترسی به متن پیام در نسخهٔ iOS تو محدود باشد. در این صورت پیام را کپی و میانبر را دستی اجرا کن.</li>
+                <li>در صورت وجود، Run Immediately را انتخاب کن. عمل Run Shortcut را روی «ثبت پیام بانکی مونای» تنظیم کن. اگر متغیر متن پیام در دسترس است، آن را به‌عنوان ورودی انتخاب کن.</li>
+                <li>برای اجرای دستی، میانبری جدا بساز که Get Clipboard را اجرا کند و متن کپی‌شده را با Run Shortcut به «ثبت پیام بانکی مونای» بدهد.</li>
+                <li>با پیام بانکی بدون رمز آزمایش کن و صندوق بررسی را ببین. اگر متن پیام در دسترس نیست یا اجرای خودکار هنگام قفل موفق نشد، میانبر دستی را اجرا کن. برای ارسال ناموفق آفلاین، پس از اتصال همان پیام را دوباره دستی بفرست.</li>
               </ol>
               <Button className="me-2" onClick={() => setAutomation(false)} type="button" variant="secondary">بازگشت به میانبر</Button>
               <Button onClick={closeSetup} type="button">پایان راه‌اندازی</Button>
