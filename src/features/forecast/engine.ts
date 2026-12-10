@@ -13,6 +13,11 @@ export interface ForecastDay {
   projectedBalanceRial: number | null;
 }
 
+function safeNumber(value: bigint) {
+  const result = Number(value);
+  return Number.isSafeInteger(result) ? result : null;
+}
+
 export function projectCashflow(input: {
   startingBalanceRial: number | null;
   reserveRial: number;
@@ -35,11 +40,12 @@ export function projectCashflow(input: {
   const days: ForecastDay[] = [];
   let scheduledInRial = 0;
   let scheduledOutRial = 0;
-  let balance = startingBalanceRial;
-  let minProjectedBalanceRial = startingBalanceRial;
+  let balance = startingBalanceRial === null ? null : BigInt(startingBalanceRial);
+  let minBalance = balance;
+  let exceedsSafeRange = false;
   let firstReserveBreachDay: string | null = null;
   let firstNegativeDay: string | null = null;
-  let safeDailyRial: number | null = balance === null ? null : 0;
+  let safeDaily = 0n;
 
   const horizon = payday === null ? spendingDays : [...spendingDays, payday];
   for (const [index, day] of horizon.entries()) {
@@ -48,21 +54,23 @@ export function projectCashflow(input: {
     scheduledInRial += inflow;
     scheduledOutRial += totals.outflow;
     if (balance !== null) {
-      balance += inflow - totals.outflow;
-      minProjectedBalanceRial = Math.min(minProjectedBalanceRial ?? balance, balance);
+      balance += BigInt(inflow) - BigInt(totals.outflow);
+      if (minBalance === null || balance < minBalance) minBalance = balance;
+      if (safeNumber(balance) === null) exceedsSafeRange = true;
       if (balance < reserveRial) firstReserveBreachDay ??= day;
       if (balance < 0) firstNegativeDay ??= day;
       const elapsedSpendingDays = Math.min(index + 1, spendingDays.length);
       if (elapsedSpendingDays > 0) {
-        const capacity = Math.max(0, Math.floor((balance - reserveRial) / elapsedSpendingDays));
-        safeDailyRial = index === 0 ? capacity : Math.min(safeDailyRial ?? capacity, capacity);
+        const headroom = balance - BigInt(reserveRial);
+        const capacity = headroom > 0n ? headroom / BigInt(elapsedSpendingDays) : 0n;
+        if (index === 0 || capacity < safeDaily) safeDaily = capacity;
       }
     }
     days.push({
       day,
       scheduledInRial: inflow,
       scheduledOutRial: totals.outflow,
-      projectedBalanceRial: balance,
+      projectedBalanceRial: balance === null ? null : safeNumber(balance),
     });
   }
 
@@ -71,10 +79,10 @@ export function projectCashflow(input: {
     reserveRial,
     scheduledInRial,
     scheduledOutRial,
-    headroomRial: balance === null ? null : balance - reserveRial,
-    safeDailyRial,
-    safeToSpendRial: safeDailyRial === null ? null : safeDailyRial * spendingDays.length,
-    minProjectedBalanceRial,
+    headroomRial: balance === null ? null : safeNumber(balance - BigInt(reserveRial)),
+    safeDailyRial: balance === null || exceedsSafeRange ? null : safeNumber(safeDaily),
+    safeToSpendRial: balance === null || exceedsSafeRange ? null : safeNumber(safeDaily * BigInt(spendingDays.length)),
+    minProjectedBalanceRial: minBalance === null ? null : safeNumber(minBalance),
     firstReserveBreachDay,
     firstNegativeDay,
     days,

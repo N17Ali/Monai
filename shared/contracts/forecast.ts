@@ -5,7 +5,7 @@ export const forecastDaySchema = z.string().refine((value) => {
   const day = parseJalaliDay(value);
   return day !== null && day.jy >= 1300 && day.jy <= 1600 && day.jd <= jalaliMonthLength(day.jy, day.jm);
 });
-const amount = z.number().int().min(0).max(1_000_000_000_000_000);
+const amount = z.number().int().min(0).max(1_000_000_000_000);
 const recurrence = z.discriminatedUnion("type", [
   z.object({ type: z.literal("once") }),
   z.object({ type: z.literal("interval"), everyDays: z.number().int().min(1).max(90) }),

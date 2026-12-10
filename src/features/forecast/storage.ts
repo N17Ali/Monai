@@ -4,12 +4,14 @@ export interface ForecastStorage {
   getPreferences(): Promise<ForecastPreferences | null>;
   putPreferences(value: ForecastPreferences, updatedAt: string): Promise<void>;
   listSchedules(): Promise<ScheduledCashflow[]>;
-  createSchedule(value: ScheduledCashflow): Promise<void>;
+  createSchedule(value: ScheduledCashflow): Promise<boolean>;
   updateSchedule(value: ScheduledCashflow): Promise<boolean>;
   deleteSchedule(id: string): Promise<boolean>;
   listOccurrences(): Promise<ScheduledOccurrence[]>;
   putOccurrence(value: ScheduledOccurrence): Promise<boolean>;
 }
+
+const maxSchedules = 100;
 
 export function createMemoryForecastStorage(): ForecastStorage {
   let preferences: ForecastPreferences | null = null;
@@ -19,7 +21,11 @@ export function createMemoryForecastStorage(): ForecastStorage {
     async getPreferences() { return preferences; },
     async putPreferences(value) { preferences = value; },
     async listSchedules() { return [...schedules.values()]; },
-    async createSchedule(value) { schedules.set(value.id, value); },
+    async createSchedule(value) {
+      if (schedules.size >= maxSchedules) return false;
+      schedules.set(value.id, value);
+      return true;
+    },
     async updateSchedule(value) {
       if (!schedules.has(value.id)) return false;
       schedules.set(value.id, value);
@@ -62,8 +68,10 @@ export function createD1ForecastStorage(db: D1Database, userId: string): Forecas
       return results.map(({ value }) => JSON.parse(value) as ScheduledCashflow);
     },
     async createSchedule(value) {
-      await db.prepare("INSERT INTO scheduled_cashflows (user_id, id, value) VALUES (?, ?, ?)")
-        .bind(userId, value.id, JSON.stringify(value)).run();
+      const { meta } = await db.prepare(`INSERT INTO scheduled_cashflows (user_id, id, value)
+        SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM scheduled_cashflows WHERE user_id = ?) < ?`)
+        .bind(userId, value.id, JSON.stringify(value), userId, maxSchedules).run();
+      return meta.changes > 0;
     },
     async updateSchedule(value) {
       const { meta } = await db.prepare("UPDATE scheduled_cashflows SET value = ? WHERE user_id = ? AND id = ?")

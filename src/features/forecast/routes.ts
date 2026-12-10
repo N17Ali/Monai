@@ -53,9 +53,8 @@ export function createForecastModule(
       if (request.method === "POST") {
         const input = await parseJson(request, scheduledCashflowSchema);
         await requireActiveAccount(accounts, input.accountRef);
-        if ((await storage.listSchedules()).length >= 100) throw new ApiError(409, "حداکثر ۱۰۰ جریان برنامه‌ریزی‌شده مجاز است");
         const schedule: ScheduledCashflow = { ...input, id: crypto.randomUUID() };
-        await storage.createSchedule(schedule);
+        if (!await storage.createSchedule(schedule)) throw new ApiError(409, "حداکثر ۱۰۰ جریان برنامه‌ریزی‌شده مجاز است");
         return json({ schedule }, { status: 201, headers });
       }
     }

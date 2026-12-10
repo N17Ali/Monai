@@ -2,6 +2,7 @@ import type { AccountProjection } from "../../../shared/contracts/accounts";
 import type { ForecastPreferences, ForecastResult, ScheduledCashflow, ScheduledOccurrence } from "../../../shared/contracts/forecast";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { formatJalaliDay, gregorianToJalali, jalaliMonthLength, jalaliToGregorian, nowJalaliTehran, parseJalaliDay } from "../../../shared/parsing/jalali";
+import { safeNumber } from "../accounts/ledger";
 import { projectCashflow, type ForecastEvent } from "./engine";
 
 const dayMs = 86_400_000;
@@ -87,8 +88,8 @@ export function calculateForecast(input: {
   const selected = accounts.accounts.filter((account) => selectedIds.has(account.id) && account.status === "active");
   const known = selected.filter((account) => account.confidence === "known" && account.balanceRial !== null);
   const allKnown = known.length > 0 && known.length === selectedIds.size;
-  const total = known.reduce((sum, account) => sum + (account.balanceRial ?? 0), 0);
-  const startingBalanceRial = allKnown && Number.isSafeInteger(total) ? total : null;
+  const total = known.reduce((sum, account) => sum + BigInt(account.balanceRial ?? 0), 0n);
+  const startingBalanceRial = allKnown ? safeNumber(total) : null;
   const oldestBalanceAt = known.flatMap((account) => account.asOf ? [account.asOf] : []).sort()[0] ?? null;
   const ageDays = oldestBalanceAt === null ? Infinity : (now.getTime() - Date.parse(oldestBalanceAt)) / dayMs;
   const stale = ageDays > staleAfterDays;
@@ -108,13 +109,14 @@ export function calculateForecast(input: {
     }
   }
   const result = projectCashflow({ startingBalanceRial, reserveRial, spendingDays, payday: horizon.payday, events });
-  const dataQuality = startingBalanceRial === null || horizon.end === null
+  const dataQuality = startingBalanceRial === null || horizon.end === null || result.safeDailyRial === null
     ? "unavailable" : stale || accounts.unassignedTransactionCount > 0 ? "provisional" : "known";
   const warnings: string[] = [];
   if (!preferences) warnings.push("برای شروع، حساب‌ها و افق پیش‌بینی را تنظیم کن.");
   if (preferences && !horizon.end) warnings.push("تاریخ حقوق در بازهٔ پیش‌بینی مشخص نیست.");
   if (preferences && startingBalanceRial === null) warnings.push("ماندهٔ معتبر بعضی حساب‌های انتخاب‌شده در دسترس نیست.");
   if (startingBalanceRial !== null && stale) warnings.push("ماندهٔ دست‌کم یک حساب قدیمی است.");
+  if (startingBalanceRial !== null && result.safeDailyRial === null) warnings.push("برآورد عددی در محدودهٔ مبالغ قابل نمایش نیست.");
   if (accounts.unassignedTransactionCount > 0) warnings.push("بعضی تراکنش‌ها هنوز به حسابی نسبت داده نشده‌اند.");
   return {
     ...result,
