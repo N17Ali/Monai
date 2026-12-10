@@ -1,9 +1,14 @@
-import { manualTransactionSchema, verifiedTransactionUpdateSchema } from "../../../shared/contracts/transaction";
+import { manualTransactionSchema, verifiedTransactionUpdateSchema, type Transaction } from "../../../shared/contracts/transaction";
 import { tomanToRial } from "../../../shared/money";
+import { withLegacyBalances } from "../../../shared/parsing/balance";
 import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "./transaction.storage";
 
 const MAX_PAGE_SIZE = 100;
+
+function publicTransactions(transactions: Transaction[]) {
+  return withLegacyBalances(transactions).map(({ originalMessage: _originalMessage, ...transaction }) => transaction);
+}
 
 export function transactionsCursor(transaction: { occurredAt: string; id: string }) {
   return `${transaction.occurredAt}|${transaction.id}`;
@@ -16,8 +21,7 @@ export function createTransactionRoutes(storage: TransactionStorage) {
     if (path === "/api/transactions" && request.method === "GET") {
       const params = new URL(request.url).searchParams;
       const limitParam = params.get("limit");
-      if (limitParam == null) return json({ transactions: await storage.listVerified(), nextCursor: null });
-      const limit = Number(limitParam);
+      const limit = limitParam == null ? MAX_PAGE_SIZE : Number(limitParam);
       if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) return json({ error: "اندازه صفحه معتبر نیست" }, { status: 400 });
       const cursor = params.get("cursor");
       let after: { occurredAt: string; id: string } | undefined;
@@ -28,10 +32,10 @@ export function createTransactionRoutes(storage: TransactionStorage) {
       }
       const rows = await storage.listVerifiedPage({ limit, after });
       const last = rows.at(-1);
-      return json({ transactions: rows, nextCursor: rows.length === limit && last ? transactionsCursor(last) : null });
+      return json({ transactions: publicTransactions(rows), nextCursor: rows.length === limit && last ? transactionsCursor(last) : null });
     }
     if (path === "/api/transactions/manual" && request.method === "POST") {
-      const input = manualTransactionSchema.parse(await request.json());
+      const input = await parseJson(request, manualTransactionSchema);
       const now = new Date(input.occurredAt).toISOString();
       const id = crypto.randomUUID();
       await storage.createVerified({ id, source: "manual", kind: input.kind, amountRial: tomanToRial(input.amountToman), occurredAt: now, userNote: input.note || null, createdAt: now, verifiedAt: now });

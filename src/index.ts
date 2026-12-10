@@ -1,5 +1,6 @@
 import { CHAT_HISTORY_LIMIT } from "../shared/contracts/ai";
 import { createApp } from "./app";
+import { createD1ChatAdmission } from "./features/chat/chat.admission";
 import { createChatModel } from "./features/chat/model";
 import { createDb } from "./infrastructure/db/client";
 import { USER_ID } from "./infrastructure/identity";
@@ -15,7 +16,12 @@ export default {
     const db = createDb(env.DB);
     const app = createApp({
       storage: createD1Storage(db, USER_ID),
-      config: { aiApiKey: env.GOOGLE_API_KEY, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
+      config: {
+        aiApiKey: env.GOOGLE_API_KEY,
+        chatHistoryLimit: CHAT_HISTORY_LIMIT,
+        createChatModel,
+        admitChat: createD1ChatAdmission(env.DB, USER_ID),
+      },
     });
     return app(request);
   },

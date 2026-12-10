@@ -46,7 +46,7 @@ test.describe("chat page", () => {
 
   test("sends with Enter and keeps Shift+Enter and Ctrl+Enter on a new line", async ({ page }) => {
     await page.route("**/api/chat/messages", emptyHistory);
-    let posted: { messages: { parts: { text: string }[] }[] } | undefined;
+    let posted: { text: string; conversationId: string; idempotencyKey: string } | undefined;
     await page.route("**/api/chat", async (route) => {
       posted = route.request().postDataJSON();
       await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
@@ -64,7 +64,7 @@ test.describe("chat page", () => {
     await textarea.press("Enter");
     await expect(textarea).toHaveValue("");
     await expect(page.getByText("پاسخ آزمون")).toBeVisible();
-    expect(posted?.messages.at(-1)?.parts[0]?.text).toBe("خط اول\nخط دوم\nخط سوم");
+    expect(posted).toEqual({ text: "خط اول\nخط دوم\nخط سوم", conversationId: expect.any(String), idempotencyKey: expect.any(String) });
   });
 
   test("pinned to the bottom while the answer streams in", async ({ page }) => {

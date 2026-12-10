@@ -205,6 +205,8 @@ export function listNotes(
 const jalaliDaySchema = z
   .string()
   .regex(/^\d{4}\/\d{2}\/\d{2}$/, "Jalali day must be formatted YYYY/MM/DD, e.g. 1405/06/21");
+const MAX_TOOL_GROUPS = 30;
+const MAX_NOTE_LENGTH = 500;
 
 export function createSummarizeTool(transactions: SummaryTransaction[]) {
   return tool({
@@ -214,24 +216,40 @@ export function createSummarizeTool(transactions: SummaryTransaction[]) {
       fromJalali: jalaliDaySchema.optional(),
       toJalali: jalaliDaySchema.optional(),
       direction: z.enum(["in", "out"]).optional(),
-      noteContains: z.string().min(1).optional(),
+      noteContains: z.string().min(1).max(MAX_NOTE_LENGTH).optional(),
       groupBy: z.enum(["day", "week", "month", "kind", "note", "none"]).optional(),
-      groups: z.array(z.object({ label: z.string().min(1), notes: z.array(z.string().min(1)).min(1) })).min(1).optional(),
+      groups: z.array(z.object({
+        label: z.string().min(1).max(100),
+        notes: z.array(z.string().min(1).max(MAX_NOTE_LENGTH)).min(1).max(MAX_TOOL_GROUPS),
+      })).min(1).max(MAX_TOOL_GROUPS).optional(),
       breakdown: z.enum(["day", "week", "month", "none"]).optional(),
     }),
-    execute: async (query) => summarizeTransactions(transactions, query),
+    execute: async (query) => {
+      const { groups, ...result } = summarizeTransactions(transactions, query);
+      const limited = groups.slice(0, MAX_TOOL_GROUPS);
+      const truncated = groups.length > limited.length || limited.some((group) => (group.byPeriod?.length ?? 0) > MAX_TOOL_GROUPS);
+      return {
+        ...result,
+        ...(truncated ? { truncated } : {}),
+        groups: limited.map((group) => group.byPeriod ? { ...group, byPeriod: group.byPeriod.slice(0, MAX_TOOL_GROUPS) } : group),
+      };
+    },
   });
 }
 
 export function createListNotesTool(transactions: SummaryTransaction[]) {
   return tool({
     description:
-      "List every distinct note the user's verified transactions carry for a range, each with its count, total in Toman, and first/last Jalali day — the discovery source for building semantic groups for summarize_transactions, and a direct answer for 'what was my biggest expense'. Sorted by total descending; transactions without a note appear as note: null.",
+      "List up to 30 distinct notes for the requested Jalali date range with count, total in Toman, and first/last day. Use as data for semantic grouping. Sorted by total descending; transactions without a note appear as note: null.",
     inputSchema: z.object({
-      fromJalali: jalaliDaySchema.optional(),
-      toJalali: jalaliDaySchema.optional(),
+      fromJalali: jalaliDaySchema,
+      toJalali: jalaliDaySchema,
       direction: z.enum(["in", "out"]).optional(),
     }),
-    execute: async (query) => listNotes(transactions, query),
+    execute: async (query) => {
+      const { notes } = listNotes(transactions, query);
+      const limited = notes.filter((item) => (item.note?.length ?? 0) <= MAX_NOTE_LENGTH).slice(0, MAX_TOOL_GROUPS);
+      return { notes: limited, truncated: notes.length > limited.length };
+    },
   });
 }

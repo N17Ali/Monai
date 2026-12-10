@@ -19,7 +19,8 @@ async function toWebRequest(request: IncomingMessage): Promise<Request> {
     if (value) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
   }
   const body = method === "GET" || method === "HEAD" ? undefined : await readText(request);
-  return new Request(new URL(request.url ?? "/", "http://localhost"), { method, headers, body });
+  const origin = `http://${headers.get("host") ?? "localhost"}`;
+  return new Request(new URL(request.url ?? "/", origin), { method, headers, body });
 }
 
 async function pipeWebResponse(webResponse: Response, response: ServerResponse) {

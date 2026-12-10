@@ -1,8 +1,11 @@
 import { convertToModelMessages, generateId, stepCountIs, streamText, type UIMessage } from "ai";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
+import { ApiError } from "../../../shared/contracts/api";
 import type { Transaction } from "../../../shared/contracts/transaction";
-import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
+import { parseJson } from "../../shared/http";
+import { createMemoryChatAdmission, type ChatAdmission } from "./chat.admission";
 import type { ChatStorage } from "./chat.storage";
+import { createAccountBalancesTool, createTransactionItemsTool } from "./financial-context";
 import { buildSystemPrompt } from "./system-prompt";
 import { createListNotesTool, createSummarizeTool } from "./summary";
 
@@ -12,12 +15,14 @@ export type ChatConfig = {
   aiApiKey?: string;
   chatHistoryLimit: number;
   createChatModel: ChatModelFactory;
+  admitChat?: ChatAdmission;
 };
 
 // Chat application module: request handling and the model boundary live behind
 // this interface. The storage port is injected so D1 and in-memory share it.
 export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]> }) {
   const { chat, config, loadVerifiedTransactions } = options;
+  const admitChat = config.admitChat ?? createMemoryChatAdmission();
   return async function chatRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/chat/conversations" && request.method === "GET") {
       return Response.json({ conversations: await chat.listConversations() });
@@ -27,39 +32,69 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
     }
     const conversationMatch = path.match(/^\/api\/chat\/conversations\/([^/]+)$/);
     if (conversationMatch && request.method === "DELETE") {
-      await chat.removeConversation(decodeURIComponent(conversationMatch[1]));
+      const conversationId = decodeURIComponent(conversationMatch[1]);
+      if (!(await chat.hasConversation(conversationId))) throw new ApiError(404, "گفت‌وگو پیدا نشد");
+      await chat.removeConversation(conversationId);
       return Response.json({ status: "removed" });
     }
     if (path === "/api/chat/messages" && request.method === "GET") {
-      const conversationId = new URL(request.url).searchParams.get("conversationId") ?? "conversation-1";
+      const conversationId = new URL(request.url).searchParams.get("conversationId");
+      if (!conversationId || !(await chat.hasConversation(conversationId))) {
+        throw new ApiError(404, "گفت‌وگو پیدا نشد");
+      }
       return Response.json({ messages: await chat.listMessages(conversationId) });
     }
     if (path !== "/api/chat" || request.method !== "POST") return null;
     if (!config.aiApiKey) return Response.json({ error: "سرویس هوش مصنوعی پیکربندی نشده است" }, { status: 503 });
-    const { conversationId, messages } = chatRequestSchema.parse(await request.json());
-    const transactions = await loadVerifiedTransactions();
-    const balances = summarizeBalances(withLegacyBalances(transactions));
-    const result = streamText({
-      model: config.createChatModel(config.aiApiKey),
-      system: buildSystemPrompt(transactions, balances),
-      messages: await convertToModelMessages(messages as UIMessage[]),
-      // The tools close over the full verified list, so every sum the model
-      // reports is computed in code over all transactions — the 100-item
-      // context sample is for itemization only. Discovery → summarize → answer
-      // fits well inside five steps, with room for one retry on unknown notes.
-      tools: {
-        summarize_transactions: createSummarizeTool(transactions),
-        list_notes: createListNotesTool(transactions),
-      },
-      stopWhen: stepCountIs(5),
-    });
-    return result.toUIMessageStreamResponse({
-      generateMessageId: generateId,
-      originalMessages: messages as UIMessage[],
-      onError: () => AI_PUBLIC_ERROR,
-      onEnd: async ({ messages: finalMessages }) => {
-        await chat.saveMessages(conversationId, finalMessages, config.chatHistoryLimit);
-      },
-    });
+    const { conversationId, idempotencyKey, text } = await parseJson(request, chatRequestSchema, 16 * 1024);
+    if (!(await chat.hasConversation(conversationId))) throw new ApiError(404, "گفت‌وگو پیدا نشد");
+    const release = await admitChat(idempotencyKey);
+    try {
+      const history = await chat.listMessages(conversationId);
+      if (history.length + 2 > config.chatHistoryLimit) {
+        throw new ApiError(409, "ظرفیت گفت‌وگو تکمیل شده است");
+      }
+      const current: UIMessage = { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] };
+      // Older versions accepted client-supplied histories. Only use text
+      // context from those rows, never their system roles or tool results.
+      const modelHistory = history
+        .filter((message) => message.role === "user" || message.role === "assistant")
+        .map((message) => ({
+          ...message,
+          parts: message.parts.filter((part) => part.type === "text" && typeof part.text === "string"),
+        }))
+        .filter((message) => message.parts.length > 0);
+      const messages = [...history, current];
+      const transactions = await loadVerifiedTransactions();
+      const result = streamText({
+        model: config.createChatModel(config.aiApiKey),
+        system: buildSystemPrompt(),
+        messages: await convertToModelMessages([...modelHistory, current]),
+        tools: {
+          summarize_transactions: createSummarizeTool(transactions),
+          list_notes: createListNotesTool(transactions),
+          list_transaction_items: createTransactionItemsTool(transactions),
+          get_account_balances: createAccountBalancesTool(transactions),
+        },
+        maxOutputTokens: 2_048,
+        abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
+        stopWhen: stepCountIs(5),
+      });
+      return result.toUIMessageStreamResponse({
+        generateMessageId: generateId,
+        originalMessages: messages,
+        onError: () => AI_PUBLIC_ERROR,
+        onEnd: async ({ messages: finalMessages, isAborted }) => {
+          try {
+            if (!isAborted) await chat.saveMessages(conversationId, finalMessages, config.chatHistoryLimit);
+          } finally {
+            await release();
+          }
+        },
+      });
+    } catch (error) {
+      await release();
+      throw error;
+    }
   };
 }

@@ -3,7 +3,7 @@ import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes"
 import { createImportRoutes } from "./features/imports/import.routes";
 import { createTransactionRoutes } from "./features/transactions/transaction.routes";
 import type { Storage } from "./infrastructure/storage";
-import { apiError, json } from "./shared/http";
+import { apiError, hasSameOrigin, json, privateApiResponse } from "./shared/http";
 
 export type AppOptions = {
   storage: Storage;
@@ -25,9 +25,10 @@ export function createApp(options: AppOptions) {
   const enrichmentRoutes = createEnrichmentRoutes(storage.transactions);
   const importRoutes = createImportRoutes(storage.transactions);
 
-  return async function app(request: Request): Promise<Response> {
+  async function route(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (path === "/api/health") return json({ ok: true });
+    if (!hasSameOrigin(request)) return json({ error: "مبدأ درخواست مجاز نیست" }, { status: 403 });
     try {
       return (
         (await chatRoutes(request, path)) ??
@@ -39,5 +40,8 @@ export function createApp(options: AppOptions) {
     } catch (error) {
       return apiError(error);
     }
+  }
+  return async function app(request: Request): Promise<Response> {
+    return privateApiResponse(await route(request));
   };
 }

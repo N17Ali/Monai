@@ -1,6 +1,6 @@
 import { enrichmentUpdateSchema } from "../../../shared/contracts/transaction";
 import { tomanToRial } from "../../../shared/money";
-import { json } from "../../shared/http";
+import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "../transactions/transaction.storage";
 
 // Enrichment HTTP module. Verification and rejection act only on a draft still
@@ -13,7 +13,7 @@ export function createEnrichmentRoutes(storage: TransactionStorage) {
     }
     const match = path.match(/^\/api\/enrichment\/([^/]+)$/);
     if (match && request.method === "POST") {
-      const input = enrichmentUpdateSchema.parse(await request.json());
+      const input = await parseJson(request, enrichmentUpdateSchema);
       const found = await storage.verify(match[1], { kind: input.kind, amountRial: tomanToRial(input.amountToman), userNote: input.note, occurredAt: input.occurredAt });
       if (!found) return json({ error: "پیش‌نویس پیدا نشد" }, { status: 404 });
       return json({ status: "verified" });

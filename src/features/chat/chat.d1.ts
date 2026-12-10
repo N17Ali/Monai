@@ -22,7 +22,11 @@ function toMessage(row: { id: string; role: string; parts: string }) {
 // D1 adapter behind the chat persistence seam. Identity is closed over here so
 // no chat module imports the transaction repository for a user id.
 export function createD1ChatStorage(db: Database, userId: string): ChatStorage {
+  const conversationScope = (id: string) => and(eq(conversations.userId, userId), eq(conversations.id, id));
+  const hasConversation = async (id: string) =>
+    (await db.select({ id: conversations.id }).from(conversations).where(conversationScope(id))).length === 1;
   return {
+    hasConversation,
     listMessages: async (conversationId) =>
       (
         await db
@@ -32,7 +36,7 @@ export function createD1ChatStorage(db: Database, userId: string): ChatStorage {
           .orderBy(asc(chatMessages.createdAt), sql`rowid`)
       ).map(toMessage),
     saveMessages: async (conversationId, messages, window) => {
-      if (messages.length === 0) return;
+      if (messages.length === 0 || !(await hasConversation(conversationId))) return;
       const storedIds = (await db.select({ id: chatMessages.id }).from(chatMessages).where(and(eq(chatMessages.userId, userId), eq(chatMessages.conversationId, conversationId)))).map((row) => row.id);
       const plan = chatWindowPlan(storedIds, messages, window);
       const rows = plan.recent
@@ -53,7 +57,14 @@ export function createD1ChatStorage(db: Database, userId: string): ChatStorage {
         const insertStatements = chunks.map((chunk) =>
           db.insert(chatMessages).values(chunk).onConflictDoNothing({ target: [chatMessages.userId, chatMessages.id] }),
         ) as unknown as Parameters<typeof db.batch>[0];
-        await db.batch(insertStatements);
+        try {
+          await db.batch(insertStatements);
+        } catch (error) {
+          // A delete completed between the read and insert. The foreign key
+          // prevents the batch from reintroducing history after that delete.
+          if (await hasConversation(conversationId)) throw error;
+          return;
+        }
       }
       for (let start = 0; start < plan.staleIds.length; start += MAX_IDS_PER_DELETE) {
         await db
@@ -64,7 +75,9 @@ export function createD1ChatStorage(db: Database, userId: string): ChatStorage {
     listConversations: async () => {
       let rows = await db.select().from(conversations).where(eq(conversations.userId, userId)).orderBy(asc(conversations.number));
       if (rows.length === 0) {
-        await db.insert(conversations).values({ id: "conversation-1", userId, number: 1, createdAt: new Date().toISOString() });
+        await db.run(sql`INSERT INTO conversations (id, user_id, number, created_at)
+          SELECT ${crypto.randomUUID()}, ${userId}, 1, ${new Date().toISOString()}
+          WHERE NOT EXISTS (SELECT 1 FROM conversations WHERE user_id = ${userId})`);
         rows = await db.select().from(conversations).where(eq(conversations.userId, userId)).orderBy(asc(conversations.number));
       }
       return rows.map((row) => ({ id: row.id, number: row.number }));
@@ -77,8 +90,7 @@ export function createD1ChatStorage(db: Database, userId: string): ChatStorage {
       return { id, number };
     },
     removeConversation: async (id) => {
-      await db.delete(conversations).where(and(eq(conversations.userId, userId), eq(conversations.id, id)));
-      await db.delete(chatMessages).where(and(eq(chatMessages.userId, userId), eq(chatMessages.conversationId, id)));
+      await db.delete(conversations).where(conversationScope(id));
     },
   };
 }

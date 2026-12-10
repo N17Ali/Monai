@@ -3,7 +3,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { AI_PUBLIC_ERROR, CHAT_HISTORY_LIMIT } from "@shared/contracts/ai";
+import { AI_PUBLIC_ERROR, CHAT_HISTORY_LIMIT, MAX_CHAT_TEXT_LENGTH } from "@shared/contracts/ai";
 import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Markdown } from "@/components/ai-elements/markdown";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
@@ -27,9 +27,13 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
   const isDesktop = useIsDesktop();
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnimationRef = useRef(0);
-  const transport = new DefaultChatTransport({ api: "/api/chat", body: { conversationId } });
+  const transport = new DefaultChatTransport({
+    api: "/api/chat",
+    prepareSendMessagesRequest: ({ body }) => ({ body: { conversationId, ...body } }),
+  });
   const { messages, sendMessage, status, error, setMessages } = useChat({ id: conversationId, messages: initialMessages, throttle: 50, transport });
   const lastMessage = messages.at(-1);
+  const promptTooLong = input.length > MAX_CHAT_TEXT_LENGTH;
   const limitReached = messages.length >= CHAT_HISTORY_LIMIT;
   const awaitingAnswer =
     (status === "submitted" || status === "streaming") && (lastMessage?.role !== "assistant" || !hasVisibleText(lastMessage));
@@ -84,9 +88,9 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
 
   function submit() {
     const text = input.trim();
-    if (!text || status === "submitted" || status === "streaming") return;
+    if (!text || text.length > MAX_CHAT_TEXT_LENGTH || status === "submitted" || status === "streaming") return;
     setInput("");
-    void sendMessage({ text });
+    void sendMessage({ text }, { body: { text, idempotencyKey: crypto.randomUUID() } });
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -97,6 +101,7 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
       const textarea = event.currentTarget;
       const { selectionStart, selectionEnd, value } = textarea;
       const nextValue = `${value.slice(0, selectionStart)}\n${value.slice(selectionEnd)}`;
+      if (nextValue.length > MAX_CHAT_TEXT_LENGTH) return;
       textarea.value = nextValue;
       textarea.setSelectionRange(selectionStart + 1, selectionStart + 1);
       setInput(nextValue);
@@ -137,12 +142,13 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
       <PromptInput className="mx-auto mt-1 w-full max-w-3xl" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <PromptInputTextarea
           disabled={limitReached}
+          maxLength={MAX_CHAT_TEXT_LENGTH}
           onChange={(event) => setInput(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
           placeholder="مثلاً این ماه چقدر خرج کردم؟"
           value={input}
         />
-        <PromptInputSubmit disabled={!input.trim() || status === "submitted" || status === "streaming" || limitReached}>
+        <PromptInputSubmit disabled={!input.trim() || promptTooLong || status === "submitted" || status === "streaming" || limitReached}>
           {status === "submitted" || status === "streaming" ? "در حال پاسخ" : "بپرس"}
         </PromptInputSubmit>
       </PromptInput>

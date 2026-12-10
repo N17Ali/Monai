@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const transactions = sqliteTable(
   "transactions",
@@ -46,6 +46,11 @@ export const chatMessages = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.id] }),
     index("idx_chat_messages_user_time").on(table.userId, table.createdAt),
+    index("idx_chat_messages_user_conversation_time").on(table.userId, table.conversationId, table.createdAt),
+    foreignKey({
+      columns: [table.userId, table.conversationId],
+      foreignColumns: [conversations.userId, conversations.id],
+    }).onDelete("cascade"),
   ],
 );
 

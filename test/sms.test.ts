@@ -48,6 +48,10 @@ describe("bank SMS parsing", () => {
 
   it("blocks OTP messages", () => {
     expect(containsSensitiveCode("رمز پویا ۱۲۳۴۵۶")).toBe(true);
+    expect(containsSensitiveCode("كد‌ تأييد: ١٢٣٤٥٦")).toBe(true);
+    expect(containsSensitiveCode("کد فعال‌سازی: ۲۳۴۵۶۷")).toBe(true);
+    expect(containsSensitiveCode("كود التحقّق: 112233")).toBe(true);
+    expect(containsSensitiveCode("One-time passcode: 123456")).toBe(true);
   });
 });
 

@@ -6,17 +6,20 @@ import { nextChatWindow, type ChatStorage, type ConversationRecord } from "./cha
 // D1 adapter: `listConversations` recreates the default when none remain, while
 // `createConversation` numbers from the current maximum.
 export function createMemoryChatStorage(userId: string): ChatStorage {
-  let conversations: ConversationRecord[] = [];
+  let conversations: ConversationRecord[] = [{ id: "conversation-1", number: 1 }];
   const histories = new Map<string, UIMessage[]>();
   const key = (conversationId: string) => `${userId}:${conversationId}`;
 
   function ensureDefault() {
-    if (conversations.length === 0) conversations = [{ id: "conversation-1", number: 1 }];
+    if (conversations.length === 0) conversations = [{ id: crypto.randomUUID(), number: 1 }];
   }
+  const exists = (id: string) => conversations.some((conversation) => conversation.id === id);
 
   return {
-    listMessages: async (conversationId) => histories.get(key(conversationId)) ?? [],
+    hasConversation: async (conversationId) => exists(conversationId),
+    listMessages: async (conversationId) => exists(conversationId) ? histories.get(key(conversationId)) ?? [] : [],
     saveMessages: async (conversationId, messages, window) => {
+      if (!exists(conversationId)) return;
       const stored = histories.get(key(conversationId)) ?? [];
       const { kept, added } = nextChatWindow(stored, messages, window);
       histories.set(key(conversationId), [...kept, ...added]);

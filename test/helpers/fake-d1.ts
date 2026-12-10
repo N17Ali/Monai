@@ -12,6 +12,13 @@ export function createFakeD1() {
   const statements: RecordedStatement[] = [];
 
   function applyInsert(sql: string, params: unknown[]) {
+    if (/INSERT INTO conversations\s*\([^)]*\)\s*SELECT/i.test(sql)) {
+      const [id, user_id, created_at] = params;
+      if (!tables.conversations.some((row) => row.user_id === user_id)) {
+        tables.conversations.push({ id, user_id, created_at, number: 1 });
+      }
+      return;
+    }
     const match = sql.match(/insert\s+into\s+"?([a-z_]+)"?\s*\(([^)]*)\)\s*values/i);
     if (!match) return;
     const [, table, columnList] = match;
@@ -38,6 +45,10 @@ export function createFakeD1() {
       const matchesScope = equals.every(({ column, value }) => String(row[column]) === String(value));
       if (!matchesScope) return true;
       if (inColumn) return !inValues.includes(String(row[inColumn]));
+      if (table === "conversations") {
+        tables.chat_messages = tables.chat_messages.filter((message) =>
+          message.user_id !== row.user_id || message.conversation_id !== row.id);
+      }
       return false;
     });
   }

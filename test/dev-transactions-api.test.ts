@@ -17,6 +17,7 @@ function fakeRequest(url: string, method: string, body?: unknown): IncomingMessa
   return {
     url,
     method,
+    headers: body === undefined ? { host: "localhost" } : { host: "localhost", "content-type": "application/json", origin: "http://localhost" },
     async *[Symbol.asyncIterator]() {
       for (const chunk of chunks) yield chunk;
     },
@@ -53,7 +54,7 @@ async function seedManual(handle: (request: IncomingMessage, response: ServerRes
 }
 
 describe("dev api transactions pagination", () => {
-  it("returns the full list when no limit is requested", async () => {
+  it("returns a default page when no limit is requested", async () => {
     const handle = await createHandler();
     const oldest = await seedManual(handle, "2024-05-01T10:00:00.000Z");
     const middle = await seedManual(handle, "2024-05-02T10:00:00.000Z");

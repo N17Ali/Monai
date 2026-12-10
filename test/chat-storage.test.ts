@@ -12,11 +12,17 @@ function message(id: string, text = id): UIMessage {
   return { id, role: "user", parts: [{ type: "text", text }] };
 }
 
+function fakeWithConversation() {
+  const fake = createFakeD1();
+  fake.tables.conversations.push({ id: "conversation-1", user_id: "u1", number: 1, created_at: "1970-01-01" });
+  return fake;
+}
+
 // The same suite runs against both adapters. It asserts the interface, so a
 // change to either adapter that breaks the shared contract fails here.
 const adapters: Array<[string, () => ChatStorage]> = [
   ["memory", () => createMemoryChatStorage("u1")],
-  ["d1", () => createD1ChatStorage(createDb(createFakeD1().binding), "u1")],
+  ["d1", () => createD1ChatStorage(createDb(fakeWithConversation().binding), "u1")],
 ];
 
 for (const [name, create] of adapters) {
@@ -50,9 +56,10 @@ for (const [name, create] of adapters) {
     it("isolates conversations", async () => {
       const storage = create();
       await storage.saveMessages("conversation-1", [message("m1")], WINDOW);
-      await storage.saveMessages("conversation-2", [message("m2")], WINDOW);
+      const second = await storage.createConversation();
+      await storage.saveMessages(second.id, [message("m2")], WINDOW);
       expect((await storage.listMessages("conversation-1")).map((item) => item.id)).toEqual(["m1"]);
-      expect((await storage.listMessages("conversation-2")).map((item) => item.id)).toEqual(["m2"]);
+      expect((await storage.listMessages(second.id)).map((item) => item.id)).toEqual(["m2"]);
     });
 
     it("numbers conversations and recreates the default", async () => {
@@ -64,13 +71,16 @@ for (const [name, create] of adapters) {
       await storage.removeConversation(second.id);
       expect((await storage.listConversations()).map((item) => item.number)).toEqual([1]);
       await storage.removeConversation("conversation-1");
-      expect(await storage.listConversations()).toEqual([{ id: "conversation-1", number: 1 }]);
+      const [replacement] = await storage.listConversations();
+      expect(replacement?.number).toBe(1);
+      expect(replacement?.id).not.toBe("conversation-1");
     });
 
     it("drops a conversation's messages when it is removed", async () => {
       const storage = create();
       await storage.saveMessages("conversation-1", [message("m1")], WINDOW);
       await storage.removeConversation("conversation-1");
+      await storage.saveMessages("conversation-1", [message("late-result")], WINDOW);
       expect(await storage.listMessages("conversation-1")).toEqual([]);
     });
   });
@@ -78,7 +88,7 @@ for (const [name, create] of adapters) {
 
 describe("D1 chat storage mechanics", () => {
   it("keeps every insert statement within D1's 100 bound-parameter limit", async () => {
-    const fake = createFakeD1();
+    const fake = fakeWithConversation();
     const storage = createD1ChatStorage(createDb(fake.binding), "u1");
     await storage.saveMessages("conversation-1", Array.from({ length: 20 }, (_, index) => message(`m${index}`)), WINDOW);
     const inserts = fake.statements.filter((statement) => /^\s*insert/i.test(statement.sql));
@@ -87,7 +97,7 @@ describe("D1 chat storage mechanics", () => {
   });
 
   it("writes only messages that are not stored yet", async () => {
-    const fake = createFakeD1();
+    const fake = fakeWithConversation();
     const storage = createD1ChatStorage(createDb(fake.binding), "u1");
     const existing = Array.from({ length: 10 }, (_, index) => message(`m${index}`));
     await storage.saveMessages("conversation-1", existing, WINDOW);
@@ -104,7 +114,7 @@ describe("D1 chat storage mechanics", () => {
   });
 
   it("supports history windows beyond the D1 per-statement limits", async () => {
-    const fake = createFakeD1();
+    const fake = fakeWithConversation();
     const storage = createD1ChatStorage(createDb(fake.binding), "u1");
     const first = Array.from({ length: 150 }, (_, index) => message(`m${index}`));
     await storage.saveMessages("conversation-1", first, 150);

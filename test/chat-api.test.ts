@@ -29,15 +29,15 @@ function mockModel(): MockModel {
   return model;
 }
 
-function app(transactions: Transaction[] = [], aiApiKey: string | undefined = "test-key") {
+function app(transactions: Transaction[] = [], aiApiKey: string | undefined = "test-key", chatHistoryLimit = CHAT_HISTORY_LIMIT) {
   return createApp({
     storage: createMemoryStorage("test-user", transactions),
-    config: { aiApiKey, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel: () => mockModel() },
+    config: { aiApiKey, chatHistoryLimit, createChatModel: () => mockModel() },
   });
 }
 
-function userMessage(id: string, text: string): UIMessage {
-  return { id, role: "user", parts: [{ type: "text", text }] };
+function turn(text: string, conversationId = "conversation-1") {
+  return { text, conversationId, idempotencyKey: crypto.randomUUID() };
 }
 
 function post(body: unknown): RequestInit {
@@ -61,39 +61,42 @@ function transaction(occurredAt: string): Transaction {
 describe("chat api", () => {
   it("saves streamed turns and serves them back on the history endpoint", async () => {
     const handler = app();
-    expect(await (await call(handler, "/api/chat/messages")).json()).toEqual({ messages: [] });
+    expect(await (await call(handler, "/api/chat/messages?conversationId=conversation-1")).json()).toEqual({ messages: [] });
 
-    const stream = await send(handler, { messages: [userMessage("u1", "سلام")] });
+    const stream = await send(handler, turn("سلام"));
     expect(stream.response.status).toBe(200);
     expect(stream.response.headers.get("content-type")).toContain("text/event-stream");
+    expect(stream.response.headers.get("cache-control")).toBe("private, no-store");
     expect(stream.text).toContain("text-delta");
     expect(stream.text).toContain("پاسخ");
 
-    const saved = (await (await call(handler, "/api/chat/messages")).json() as { messages: UIMessage[] }).messages;
+    const saved = (await (await call(handler, "/api/chat/messages?conversationId=conversation-1")).json() as { messages: UIMessage[] }).messages;
     expect(saved.map((item) => item.role)).toEqual(["user", "assistant"]);
     expect(saved[1]?.parts).toEqual([{ type: "step-start" }, { type: "text", text: "پاسخ", state: "done" }]);
 
-    const second = await send(handler, { messages: [...saved, userMessage("u2", "دوباره")] });
+    const second = await send(handler, turn("دوباره"));
     expect(second.response.status).toBe(200);
-    const grown = (await (await call(handler, "/api/chat/messages")).json() as { messages: UIMessage[] }).messages;
+    const grown = (await (await call(handler, "/api/chat/messages?conversationId=conversation-1")).json() as { messages: UIMessage[] }).messages;
     expect(grown.map((item) => item.role)).toEqual(["user", "assistant", "user", "assistant"]);
     expect(grown[1]?.id).toBe(saved[1]?.id);
+    expect(state.models.at(-1)?.doStreamCalls[0]?.prompt.map((item) => item.role)).toEqual(["system", "user", "assistant", "user"]);
   });
 
-  it("serves only the most recent window once the history grows past the limit", async () => {
-    const handler = app();
-    let saved: UIMessage[] = [];
-    for (let turn = 0; turn < 30; turn += 1) {
-      await send(handler, { messages: [...saved, userMessage(`keep-u${turn}`, `سؤال ${turn}`)] });
-      saved = (await (await call(handler, "/api/chat/messages")).json() as { messages: UIMessage[] }).messages;
+  it("stops model calls when the conversation reaches its server-side limit", async () => {
+    const handler = app([], undefined, 4);
+    for (let index = 0; index < 2; index += 1) {
+      expect((await send(handler, turn(`سؤال ${index}`))).response.status).toBe(200);
     }
-    expect(saved).toHaveLength(CHAT_HISTORY_LIMIT);
-    expect(saved.filter((item) => item.id.startsWith("keep-")).map((item) => item.id)).toEqual(Array.from({ length: 25 }, (_, turn) => `keep-u${turn + 5}`));
+    const modelCalls = state.models.length;
+    expect((await send(handler, turn("بعد از ظرفیت"))).response.status).toBe(409);
+    expect(state.models).toHaveLength(modelCalls);
+    const saved = (await (await call(handler, "/api/chat/messages?conversationId=conversation-1")).json() as { messages: UIMessage[] }).messages;
+    expect(saved).toHaveLength(4);
     expect(saved.at(-1)?.role).toBe("assistant");
   });
 
   it("rejects the chat endpoint without an API key", async () => {
-    const response = await call(app([], ""), "/api/chat", post({ messages: [userMessage("u1", "سلام")] }));
+    const response = await call(app([], ""), "/api/chat", post(turn("سلام")));
     expect(response.status).toBe(503);
   });
 
@@ -102,14 +105,31 @@ describe("chat api", () => {
     expect(response.status).toBe(400);
   });
 
-  it("sends Tehran-local Jalali dates to the model instead of raw UTC", async () => {
-    const handler = app([transaction("2026-09-03T22:22:00.000Z")]);
-    const { response } = await send(handler, { messages: [userMessage("u1", "چه روزی بود؟")] });
+  it("leaves financial data out of the system prompt", async () => {
+    const handler = app([transaction("2026-09-03T22:34:00.000Z")]);
+    const { response } = await send(handler, turn("چه روزی بود؟"));
     expect(response.status).toBe(200);
     const systemMessage = state.models.at(-1)?.doStreamCalls.flatMap((entry) => entry.prompt).find((entry) => entry.role === "system");
     const content = String(systemMessage?.content ?? "");
-    expect(content).toContain("1405/06/13 01:52");
-    expect(content).not.toContain("2026-09-03T22:22:00.000Z");
+    expect(content).not.toContain("1405/06/13 02:04");
+    expect(content).not.toContain("2026-09-03T22:34:00.000Z");
+    expect(content).not.toContain("خرید");
+  });
+
+  it("accepts each idempotency key once and limits concurrent streams", async () => {
+    const handler = app();
+    const first = turn("سلام");
+    const response = await call(handler, "/api/chat", post(first));
+    expect((await send(handler, first)).response.status).toBe(409);
+    expect((await send(handler, turn("پیام همزمان"))).response.status).toBe(429);
+    await response.text();
+    expect((await send(handler, turn("پیام بعدی"))).response.status).toBe(200);
+  });
+
+  it("does not start a model call for a missing conversation", async () => {
+    const modelCalls = state.models.length;
+    expect((await send(app(), turn("سلام", crypto.randomUUID()))).response.status).toBe(404);
+    expect(state.models).toHaveLength(modelCalls);
   });
 });
 
@@ -133,12 +153,15 @@ describe("chat conversations", () => {
 
   it("drops the conversation history when its tab is closed and recreates a fresh default", async () => {
     const handler = app();
-    await send(handler, { conversationId: "conversation-1", messages: [userMessage("u1", "سلام")] });
-    const before = (await (await call(handler, "/api/chat/messages")).json() as { messages: UIMessage[] }).messages;
-    expect(before.some((item) => item.id === "u1")).toBe(true);
+    await send(handler, turn("سلام"));
+    const before = (await (await call(handler, "/api/chat/messages?conversationId=conversation-1")).json() as { messages: UIMessage[] }).messages;
+    expect(before).toHaveLength(2);
 
     await call(handler, "/api/chat/conversations/conversation-1", { method: "DELETE" });
-    expect(await (await call(handler, "/api/chat/conversations")).json()).toEqual({ conversations: [{ id: "conversation-1", number: 1 }] });
-    expect(await (await call(handler, "/api/chat/messages")).json()).toEqual({ messages: [] });
+    expect((await call(handler, "/api/chat/messages?conversationId=conversation-1")).status).toBe(404);
+    const { conversations: [replacement] } = await (await call(handler, "/api/chat/conversations")).json() as { conversations: [{ id: string; number: number }] };
+    expect(replacement).toEqual({ id: expect.any(String), number: 1 });
+    expect(replacement.id).not.toBe("conversation-1");
+    expect(await (await call(handler, `/api/chat/messages?conversationId=${replacement.id}`)).json()).toEqual({ messages: [] });
   });
 });

@@ -36,6 +36,7 @@ function fakeRequest(url: string, method: string, body?: unknown): IncomingMessa
   return {
     url,
     method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
     async *[Symbol.asyncIterator]() {
       for (const chunk of chunks) yield chunk;
     },

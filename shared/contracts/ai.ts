@@ -19,7 +19,13 @@ export const chatMessageSchema = z
   })
   .loose();
 
-export const chatRequestSchema = z.object({ conversationId: z.string().min(1).default("conversation-1"), messages: z.array(chatMessageSchema) });
+export const MAX_CHAT_TEXT_LENGTH = 2_000;
+
+export const chatRequestSchema = z.strictObject({
+  conversationId: z.string().min(1).max(64),
+  idempotencyKey: z.uuid(),
+  text: z.string().trim().min(1).max(MAX_CHAT_TEXT_LENGTH),
+});
 
 export const chatHistoryResponseSchema = z.object({ messages: z.array(chatMessageSchema) });
 export const conversationSchema = z.object({ id: z.string(), number: z.number().int().positive() });

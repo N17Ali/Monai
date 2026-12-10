@@ -6,6 +6,7 @@ export type ConversationRecord = { id: string; number: number };
 // contract: `saveMessages` stores exactly the last `window` messages, writes
 // only ids that are not stored yet, and never rewrites a stored row.
 export interface ChatStorage {
+  hasConversation(conversationId: string): Promise<boolean>;
   listMessages(conversationId: string): Promise<UIMessage[]>;
   saveMessages(conversationId: string, messages: UIMessage[], window: number): Promise<void>;
   listConversations(): Promise<ConversationRecord[]>;

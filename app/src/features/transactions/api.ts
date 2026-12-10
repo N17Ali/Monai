@@ -9,7 +9,16 @@ export const TRANSACTIONS_PAGE_SIZE = 50;
 export const transactionKeys = { all: ["transactions"] as const };
 export const transactionsQuery = queryOptions({
   queryKey: transactionKeys.all,
-  queryFn: async () => transactionListResponseSchema.parse(await api<unknown>("/api/transactions")),
+  queryFn: async () => {
+    let page = transactionListResponseSchema.parse(await api<unknown>("/api/transactions"));
+    const transactions = [...page.transactions];
+    while (page.nextCursor) {
+      const params = new URLSearchParams({ cursor: page.nextCursor });
+      page = transactionListResponseSchema.parse(await api<unknown>(`/api/transactions?${params}`));
+      transactions.push(...page.transactions);
+    }
+    return { transactions, nextCursor: null };
+  },
 });
 
 export function transactionsInfiniteQuery(limit = TRANSACTIONS_PAGE_SIZE) {

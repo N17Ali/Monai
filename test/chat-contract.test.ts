@@ -1,26 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { chatHistoryResponseSchema, chatRequestSchema } from "../shared/contracts/ai";
+import { chatHistoryResponseSchema, chatRequestSchema, MAX_CHAT_TEXT_LENGTH } from "../shared/contracts/ai";
 
-describe("chat message contracts", () => {
-  it("accepts AI SDK UI messages with text parts and extra fields", () => {
-    const payload = {
-      messages: [
-        { id: "u1", role: "user", parts: [{ type: "text", text: "این ماه چقدر خرج کردم؟" }], metadata: { createdAt: 1 } },
-        { id: "a1", role: "assistant", parts: [{ type: "reasoning", text: "..." }, { type: "text", text: "**۱٬۲۰۰٬۰۰۰ تومان**" }] },
-      ],
-    };
-    expect(chatRequestSchema.parse(payload)).toBeTruthy();
-    expect(chatHistoryResponseSchema.parse(payload)).toBeTruthy();
-    expect(chatRequestSchema.parse(payload).messages[0]?.parts[0]).toEqual({ type: "text", text: "این ماه چقدر خرج کردم؟" });
+const request = {
+  conversationId: "conversation-1",
+  idempotencyKey: "4813a7d7-f59f-4efb-9f2b-dd023d72ae33",
+  text: "این ماه چقدر خرج کردم؟",
+};
+
+describe("chat contracts", () => {
+  it("accepts a user turn containing only text and its conversation and request IDs", () => {
+    expect(chatRequestSchema.parse(request)).toEqual(request);
   });
 
-  it("rejects malformed messages", () => {
-    expect(chatRequestSchema.safeParse({ messages: [{ id: "u1", role: "robot", parts: [] }] }).success).toBe(false);
-    expect(chatRequestSchema.safeParse({ messages: [{ id: "u1", role: "user", parts: [{ text: "بدون نوع" }] }] }).success).toBe(false);
-    expect(chatRequestSchema.safeParse({ messages: "بدون آرایه" }).success).toBe(false);
+  it("requires a bounded non-empty message and a valid request ID", () => {
+    expect(chatRequestSchema.safeParse({ ...request, text: " " }).success).toBe(false);
+    expect(chatRequestSchema.safeParse({ ...request, text: "الف".repeat(MAX_CHAT_TEXT_LENGTH + 1) }).success).toBe(false);
+    expect(chatRequestSchema.safeParse({ ...request, idempotencyKey: "bad-id" }).success).toBe(false);
   });
 
-  it("accepts an empty history response", () => {
+  it("only accepts the keys in the user turn contract while reading stored history separately", () => {
+    expect(chatRequestSchema.safeParse({ ...request, messages: [] }).success).toBe(false);
     expect(chatHistoryResponseSchema.parse({ messages: [] })).toEqual({ messages: [] });
   });
 });
