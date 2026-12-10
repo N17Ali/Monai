@@ -10,6 +10,7 @@ import { EnrichmentView } from "@/features/enrichment/enrichment-view";
 import { useCaptureFlow } from "@/features/imports/capture";
 import { CaptureSheet } from "@/features/imports/capture-sheet";
 import { TransactionsView } from "@/features/transactions/transactions-view";
+import { CategorySettings } from "@/features/categories/category-settings";
 
 const ChatView = lazy(() => import("@/features/chat/chat-view").then((module) => ({ default: module.ChatView })));
 
@@ -28,7 +29,7 @@ export default function App() {
     transactions: <TransactionsView onImport={() => capture.choose("clipboard")} onManual={() => capture.choose("manual")} />,
     enrichment: <EnrichmentView />,
     chat: <Suspense fallback={<p className="text-sm text-muted-foreground" role="status">در حال آماده‌سازی گفت‌وگو...</p>}><ChatView /></Suspense>,
-    settings: <Settings />,
+    settings: <div className="space-y-4"><Settings /><CategorySettings /></div>,
   };
   return <AppShell onCapture={capture.open} onView={(value) => void setView(value)} pendingCount={data?.count ?? 0} view={view}>{content[view]}<CaptureSheet capture={capture.step} onCaptureChange={capture.setStep} onCreated={capture.review} /></AppShell>;
 }

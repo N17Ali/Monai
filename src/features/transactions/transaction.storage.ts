@@ -47,6 +47,7 @@ export type TransactionCorrection = {
   amountRial: number;
   userNote: string | null;
   occurredAt?: string;
+  categoryId?: string | null;
 };
 
 export type VerifiedTransactionUpdate = {
@@ -54,6 +55,7 @@ export type VerifiedTransactionUpdate = {
   amountRial: number;
   userNote: string | null;
   occurredAt: string;
+  categoryId?: string | null;
 };
 
 export type VerifiedPage = { limit: number; after?: { occurredAt: string; id: string } };

@@ -20,8 +20,15 @@ function toTransaction(row: TransactionRow): Transaction {
     bankDescription: row.bankDescription,
     userNote: row.userNote,
     categoryId: row.categoryId,
+    categorySource: row.categorySource,
+    categoryAssignedAt: row.categoryAssignedAt,
     originalMessage: row.originalMessage,
   };
+}
+
+function assignment(categoryId: string | null | undefined) {
+  if (categoryId === undefined) return {};
+  return { categoryId, categorySource: "manual" as const, categoryAssignedAt: new Date().toISOString() };
 }
 
 function isUniqueViolation(error: unknown) {
@@ -75,7 +82,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         balanceAfterRial: transaction.balanceAfterRial ?? null,
         bankDescription: transaction.bankDescription ?? null,
         userNote: transaction.userNote,
-        categoryId: transaction.categoryId ?? null,
+        ...assignment(transaction.categoryId),
         originalMessage: transaction.originalMessage ?? null,
         createdAt: transaction.createdAt,
         verifiedAt: transaction.verifiedAt,
@@ -110,6 +117,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         userNote: correction.userNote,
         status: "verified",
         verifiedAt: new Date().toISOString(),
+        ...assignment(correction.categoryId),
       };
       if (correction.occurredAt != null) update.occurredAt = correction.occurredAt;
       const rows = await db
@@ -130,7 +138,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
     updateVerified: async (id, correction) => {
       const rows = await db
         .update(transactions)
-        .set({ kind: correction.kind, amountRial: correction.amountRial, userNote: correction.userNote, occurredAt: correction.occurredAt })
+        .set({ kind: correction.kind, amountRial: correction.amountRial, userNote: correction.userNote, occurredAt: correction.occurredAt, ...assignment(correction.categoryId) })
         .where(and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified")))
         .returning({ id: transactions.id });
       return rows.length > 0;

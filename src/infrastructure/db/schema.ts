@@ -18,6 +18,8 @@ export const transactions = sqliteTable(
     bankDescription: text("bank_description"),
     userNote: text("user_note"),
     categoryId: text("category_id"),
+    categorySource: text("category_source", { enum: ["manual"] }),
+    categoryAssignedAt: text("category_assigned_at"),
     originalMessage: text("original_message"),
     fingerprint: text("fingerprint"),
     extractionMeta: text("extraction_meta"),

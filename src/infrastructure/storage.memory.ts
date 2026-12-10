@@ -1,5 +1,6 @@
 import type { Transaction } from "../../shared/contracts/transaction";
 import { createMemoryChatStorage } from "../features/chat/chat.memory";
+import { createMemoryCategoryStorage } from "../features/categories/category.memory";
 import { createMemoryTransactionStorage } from "../features/transactions/transaction.memory";
 import type { Storage } from "./storage";
 
@@ -8,6 +9,7 @@ import type { Storage } from "./storage";
 export function createMemoryStorage(userId: string, seed: Transaction[] = []): Storage {
   return {
     chat: createMemoryChatStorage(userId),
+    categories: createMemoryCategoryStorage(userId),
     transactions: createMemoryTransactionStorage(userId, seed),
   };
 }

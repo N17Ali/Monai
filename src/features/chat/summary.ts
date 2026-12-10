@@ -1,19 +1,21 @@
 import { tool } from "ai";
 import { z } from "zod";
+import type { Category } from "../../../shared/contracts/category";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { kindLabels, transactionDirection } from "../../../shared/contracts/transaction";
 import { formatJalaliDay, jalaliMonthName, jalaliWeekEnd, jalaliWeekStart } from "../../../shared/parsing/jalali";
 import { tehranJalaliDay } from "../../../shared/parsing/tehran-day";
 import { rialToToman } from "../../../shared/money";
 
-export type SummaryTransaction = Pick<Transaction, "kind" | "amountRial" | "occurredAt" | "userNote">;
+export type SummaryTransaction = Pick<Transaction, "kind" | "amountRial" | "occurredAt" | "userNote"> & Partial<Pick<Transaction, "categoryId">>;
 
 export type SummaryQuery = {
   fromJalali?: string;
   toJalali?: string;
   direction?: "in" | "out";
   noteContains?: string;
-  groupBy?: "day" | "week" | "month" | "kind" | "note" | "none";
+  groupBy?: "day" | "week" | "month" | "kind" | "note" | "category" | "none";
+  categoryIds?: string[];
   groups?: Array<{ label: string; notes: string[] }>;
   breakdown?: "day" | "week" | "month" | "none";
 };
@@ -22,6 +24,7 @@ export type SummaryPeriod = { period: string; totalToman: number };
 
 export type SummaryGroup = {
   label: string;
+  categoryId?: string | null;
   totalToman: number;
   count: number;
   byPeriod?: SummaryPeriod[];
@@ -119,9 +122,28 @@ function accumulate(
   return { ...base, byPeriod };
 }
 
-export function summarizeTransactions(transactions: SummaryTransaction[], query: SummaryQuery): SummaryResult {
-  const filtered = transactions.filter((item) => matchesFilters(item, query));
+export function summarizeTransactions(transactions: SummaryTransaction[], query: SummaryQuery, categories: readonly Category[] = []): SummaryResult {
+  const names = new Map(categories.map((category) => [category.id, category.name]));
+  const categoryIds = query.categoryIds ? new Set(query.categoryIds.filter((id) => names.has(id))) : null;
+  const filtered = transactions.filter((item) => matchesFilters(item, query) &&
+    (!categoryIds || (item.categoryId != null && categoryIds.has(item.categoryId))));
   const total = accumulate(filtered);
+
+  if (query.groupBy === "category") {
+    const buckets = new Map<string | null, SummaryTransaction[]>();
+    for (const item of filtered) {
+      const id = item.categoryId && names.has(item.categoryId) ? item.categoryId : null;
+      const bucket = buckets.get(id) ?? [];
+      bucket.push(item);
+      buckets.set(id, bucket);
+    }
+    const groups = [...buckets.entries()].map(([categoryId, items]) => ({
+      categoryId,
+      label: categoryId ? names.get(categoryId)! : "دسته‌بندی‌نشده",
+      ...accumulate(items, query.breakdown),
+    })).sort(byTotalThenLabel);
+    return { ...total, groups };
+  }
 
   // Model-supplied semantic classification: the model decides which notes belong
   // to which label; everything below is arithmetic done in code.
@@ -206,20 +228,29 @@ const jalaliDaySchema = z
   .string()
   .regex(/^\d{4}\/\d{2}\/\d{2}$/, "Jalali day must be formatted YYYY/MM/DD, e.g. 1405/06/21");
 
-export function createSummarizeTool(transactions: SummaryTransaction[]) {
+export function createSummarizeTool(transactions: SummaryTransaction[], categories: readonly Category[] = []) {
   return tool({
     description:
-      "Sum, count, and group the user's verified transactions deterministically. ALWAYS call this tool for any total, count, grouped subtotal, or period comparison — never compute sums yourself. Filters: fromJalali/toJalali (inclusive Jalali days, YYYY/MM/DD), direction ('out' = spending: expense/fee/cash_withdrawal; 'in' = money in: income/refund; transfers are excluded from both), noteContains (substring of the user's note). Deterministic groupings via groupBy: 'day' | 'week' (Saturday to Friday) | 'month' | 'kind' | 'note' | 'none'. For semantic categories (transport, food, health...), first call list_notes for the range, then pass groups: [{label, notes}] with the exact note strings you saw — sums are computed per label, anything unmatched is returned as 'ungrouped', and notes that matched nothing are returned as 'unknownNotes' so you can retry. breakdown: 'day' | 'week' | 'month' | 'none' adds a per-period split inside each group (e.g. month-over-month comparison of one category in a single call).",
+      "Sum, count, and group the user's verified transactions deterministically. ALWAYS call this tool for any total, count, grouped subtotal, or period comparison — never compute sums yourself. Filters: fromJalali/toJalali (inclusive Jalali days, YYYY/MM/DD), direction ('out' = spending: expense/fee/cash_withdrawal; 'in' = money in: income/refund; transfers are excluded from both), noteContains (substring of the user's note). Deterministic groupings via groupBy: 'day' | 'week' (Saturday to Friday) | 'month' | 'kind' | 'note' | 'category' | 'none'. Filter saved categories by categoryIds from list_categories. For ad-hoc semantic categories (transport, food, health...), first call list_notes for the range, then pass groups: [{label, notes}] with the exact note strings you saw — sums are computed per label, anything unmatched is returned as 'ungrouped', and notes that matched nothing are returned as 'unknownNotes' so you can retry. breakdown: 'day' | 'week' | 'month' | 'none' adds a per-period split inside each group (e.g. month-over-month comparison of one category in a single call).",
     inputSchema: z.object({
       fromJalali: jalaliDaySchema.optional(),
       toJalali: jalaliDaySchema.optional(),
       direction: z.enum(["in", "out"]).optional(),
       noteContains: z.string().min(1).optional(),
-      groupBy: z.enum(["day", "week", "month", "kind", "note", "none"]).optional(),
+      groupBy: z.enum(["day", "week", "month", "kind", "note", "category", "none"]).optional(),
+      categoryIds: z.array(z.string().min(1).max(100)).min(1).max(40).optional(),
       groups: z.array(z.object({ label: z.string().min(1), notes: z.array(z.string().min(1)).min(1) })).min(1).optional(),
       breakdown: z.enum(["day", "week", "month", "none"]).optional(),
     }),
-    execute: async (query) => summarizeTransactions(transactions, query),
+    execute: async (query) => summarizeTransactions(transactions, query, categories),
+  });
+}
+
+export function createListCategoriesTool(categories: readonly Category[]) {
+  return tool({
+    description: "List saved category IDs and names for summarize_transactions category grouping and filters.",
+    inputSchema: z.object({}),
+    execute: async () => ({ categories: categories.map(({ id, name, type, archived }) => ({ id, name, type, archived })) }),
   });
 }
 

@@ -1,6 +1,8 @@
 import { manualTransactionSchema, verifiedTransactionUpdateSchema } from "../../../shared/contracts/transaction";
 import { tomanToRial } from "../../../shared/money";
 import { json, parseJson } from "../../shared/http";
+import { assertSelectableCategory } from "../categories/category.routes";
+import type { CategoryStorage } from "../categories/category.storage";
 import type { TransactionStorage } from "./transaction.storage";
 
 const MAX_PAGE_SIZE = 100;
@@ -11,7 +13,7 @@ export function transactionsCursor(transaction: { occurredAt: string; id: string
 
 // Transaction HTTP module. The storage port is injected, so the Worker and the
 // Vite dev server run the same route logic over different adapters.
-export function createTransactionRoutes(storage: TransactionStorage) {
+export function createTransactionRoutes(storage: TransactionStorage, categories?: CategoryStorage) {
   return async function transactionRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/transactions" && request.method === "GET") {
       const params = new URL(request.url).searchParams;
@@ -32,20 +34,23 @@ export function createTransactionRoutes(storage: TransactionStorage) {
     }
     if (path === "/api/transactions/manual" && request.method === "POST") {
       const input = manualTransactionSchema.parse(await request.json());
+      await assertSelectableCategory(categories, input.categoryId, input.kind);
       const now = new Date(input.occurredAt).toISOString();
       const id = crypto.randomUUID();
-      await storage.createVerified({ id, source: "manual", kind: input.kind, amountRial: tomanToRial(input.amountToman), occurredAt: now, userNote: input.note || null, createdAt: now, verifiedAt: now });
+      await storage.createVerified({ id, source: "manual", kind: input.kind, amountRial: tomanToRial(input.amountToman), occurredAt: now, userNote: input.note || null, categoryId: input.categoryId, createdAt: now, verifiedAt: now });
       return json({ status: "verified", id }, { status: 201 });
     }
     const transactionMatch = path.match(/^\/api\/transactions\/([^/]+)$/);
     if (transactionMatch && request.method === "PATCH") {
       const id = decodeURIComponent(transactionMatch[1]);
       const input = await parseJson(request, verifiedTransactionUpdateSchema);
+      await assertSelectableCategory(categories, input.categoryId, input.kind);
       const updated = await storage.updateVerified(id, {
         kind: input.kind,
         amountRial: tomanToRial(input.amountToman),
         userNote: input.note || null,
         occurredAt: new Date(input.occurredAt).toISOString(),
+        categoryId: input.categoryId,
       });
       return updated ? json({ status: "updated", id }) : json({ error: "تراکنش پیدا نشد" }, { status: 404 });
     }

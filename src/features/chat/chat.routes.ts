@@ -1,10 +1,11 @@
 import { convertToModelMessages, generateId, stepCountIs, streamText, type UIMessage } from "ai";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import type { Transaction } from "../../../shared/contracts/transaction";
+import type { Category } from "../../../shared/contracts/category";
 import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
 import type { ChatStorage } from "./chat.storage";
 import { buildSystemPrompt } from "./system-prompt";
-import { createListNotesTool, createSummarizeTool } from "./summary";
+import { createListCategoriesTool, createListNotesTool, createSummarizeTool } from "./summary";
 
 export type ChatModelFactory = (apiKey: string) => Parameters<typeof streamText>[0]["model"];
 
@@ -16,8 +17,8 @@ export type ChatConfig = {
 
 // Chat application module: request handling and the model boundary live behind
 // this interface. The storage port is injected so D1 and in-memory share it.
-export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]> }) {
-  const { chat, config, loadVerifiedTransactions } = options;
+export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]>; loadCategories?: () => Promise<Category[]> }) {
+  const { chat, config, loadVerifiedTransactions, loadCategories } = options;
   return async function chatRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/chat/conversations" && request.method === "GET") {
       return Response.json({ conversations: await chat.listConversations() });
@@ -37,7 +38,7 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
     if (path !== "/api/chat" || request.method !== "POST") return null;
     if (!config.aiApiKey) return Response.json({ error: "سرویس هوش مصنوعی پیکربندی نشده است" }, { status: 503 });
     const { conversationId, messages } = chatRequestSchema.parse(await request.json());
-    const transactions = await loadVerifiedTransactions();
+    const [transactions, categories] = await Promise.all([loadVerifiedTransactions(), loadCategories?.() ?? []]);
     const balances = summarizeBalances(withLegacyBalances(transactions));
     const result = streamText({
       model: config.createChatModel(config.aiApiKey),
@@ -48,7 +49,8 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
       // context sample is for itemization only. Discovery → summarize → answer
       // fits well inside five steps, with room for one retry on unknown notes.
       tools: {
-        summarize_transactions: createSummarizeTool(transactions),
+        summarize_transactions: createSummarizeTool(transactions, categories),
+        list_categories: createListCategoriesTool(categories),
         list_notes: createListNotesTool(transactions),
       },
       stopWhen: stepCountIs(5),

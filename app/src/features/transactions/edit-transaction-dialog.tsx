@@ -13,6 +13,7 @@ function editDefaults(transaction: Transaction) {
     amountToman: rialToToman(transaction.amountRial),
     occurredAt: transactionFormDate(transaction.occurredAt),
     note: transaction.userNote ?? "",
+    categoryId: transaction.categoryId,
   } as const;
 }
 

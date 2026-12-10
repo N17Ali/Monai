@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { categoryIdSchema } from "./category";
 
 export const transactionKindSchema = z.enum([
   "expense",
@@ -34,6 +35,8 @@ export const transactionSchema = z.object({
   bankDescription: z.string().nullable(),
   userNote: z.string().nullable(),
   categoryId: z.string().nullable(),
+  categorySource: z.literal("manual").nullable().optional(),
+  categoryAssignedAt: z.iso.datetime().nullable().optional(),
   originalMessage: z.string().nullable(),
 });
 
@@ -46,6 +49,7 @@ export const manualTransactionSchema = z.object({
   amountToman: z.number().positive("مبلغ باید بیشتر از صفر باشد"),
   occurredAt: z.string().min(1, "تاریخ را وارد کنید"),
   note: z.string().trim().max(300),
+  categoryId: categoryIdSchema.nullable().optional(),
 });
 
 export const enrichmentUpdateSchema = z.object({
@@ -53,6 +57,7 @@ export const enrichmentUpdateSchema = z.object({
   amountToman: z.number().positive("مبلغ را مشخص کنید"),
   note: z.string().trim().max(300),
   occurredAt: z.iso.datetime().optional(),
+  categoryId: categoryIdSchema.nullable().optional(),
 });
 
 export const verifiedTransactionUpdateSchema = z.object({
@@ -60,6 +65,7 @@ export const verifiedTransactionUpdateSchema = z.object({
   amountToman: z.number().positive("مبلغ را مشخص کنید"),
   occurredAt: z.iso.datetime(),
   note: z.string().trim().max(300),
+  categoryId: categoryIdSchema.nullable().optional(),
 });
 
 export type Transaction = z.infer<typeof transactionSchema>;

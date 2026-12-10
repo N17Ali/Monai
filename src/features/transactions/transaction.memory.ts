@@ -1,4 +1,5 @@
 import type { Transaction } from "../../../shared/contracts/transaction";
+import { categoryTypeFor } from "../../../shared/contracts/category";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
 type Record = { transaction: Transaction; fingerprint: string | null; createdAt: string };
@@ -11,6 +12,19 @@ function compareVerified(a: Transaction, b: Transaction) {
   const byTime = b.occurredAt.localeCompare(a.occurredAt);
   if (byTime !== 0) return byTime;
   return b.id < a.id ? -1 : b.id > a.id ? 1 : 0;
+}
+
+function assignment(categoryId: string | null | undefined) {
+  if (categoryId === undefined) return {};
+  return { categoryId, categorySource: "manual" as const, categoryAssignedAt: new Date().toISOString() };
+}
+
+function correctedCategory(current: Transaction, kind: Transaction["kind"], categoryId: string | null | undefined) {
+  if (categoryId !== undefined) return assignment(categoryId);
+  if (current.categoryId && categoryTypeFor(current.kind) !== categoryTypeFor(kind)) {
+    return assignment(null);
+  }
+  return {};
 }
 
 // In-memory adapter behind the transaction persistence seam, used by the Vite
@@ -65,6 +79,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         bankDescription: input.bankDescription ?? null,
         userNote: input.userNote,
         categoryId: input.categoryId ?? null,
+        ...assignment(input.categoryId),
         originalMessage: input.originalMessage ?? null,
       };
       records.set(input.id, toRecord(transaction, input.createdAt));
@@ -90,6 +105,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         userNote: correction.userNote,
         occurredAt: correction.occurredAt ?? record.transaction.occurredAt,
         status: "verified",
+        ...correctedCategory(record.transaction, correction.kind, correction.categoryId),
       };
       return true;
     },
@@ -102,7 +118,8 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
     updateVerified: async (id, correction) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;
-      record.transaction = { ...record.transaction, ...correction };
+      const { categoryId, ...fields } = correction;
+      record.transaction = { ...record.transaction, ...fields, ...correctedCategory(record.transaction, fields.kind, categoryId) };
       return true;
     },
     deleteVerified: async (id) => {

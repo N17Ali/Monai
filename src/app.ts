@@ -1,4 +1,5 @@
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
+import { createCategoryRoutes } from "./features/categories/category.routes";
 import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes";
 import { createImportRoutes } from "./features/imports/import.routes";
 import { createTransactionRoutes } from "./features/transactions/transaction.routes";
@@ -20,9 +21,11 @@ export function createApp(options: AppOptions) {
     chat: storage.chat,
     config: options.config,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
+    loadCategories: () => storage.categories.list(),
   });
-  const transactionRoutes = createTransactionRoutes(storage.transactions);
-  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions);
+  const transactionRoutes = createTransactionRoutes(storage.transactions, storage.categories);
+  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions, storage.categories);
+  const categoryRoutes = createCategoryRoutes(storage.categories, storage.transactions);
   const importRoutes = createImportRoutes(storage.transactions);
 
   return async function app(request: Request): Promise<Response> {
@@ -33,6 +36,7 @@ export function createApp(options: AppOptions) {
         (await chatRoutes(request, path)) ??
         (await transactionRoutes(request, path)) ??
         (await enrichmentRoutes(request, path)) ??
+        (await categoryRoutes(request, path)) ??
         (await importRoutes(request, path)) ??
         json({ error: "مسیر پیدا نشد" }, { status: 404 })
       );

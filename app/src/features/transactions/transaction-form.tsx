@@ -9,6 +9,7 @@ import { jalaliToIso, nowJalaliTehran } from "@shared/parsing/jalali";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { CategoryPicker } from "@/features/categories/category-picker";
 
 const kinds = ["expense", "income", "transfer_out", "transfer_in"] as const;
 const amountFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -52,6 +53,7 @@ const formSchema = z.object({
   amountToman: z.number().positive("مبلغ باید بیشتر از صفر باشد"),
   occurredAt: z.custom<PickedDateTime>((value) => value != null, "تاریخ را وارد کنید"),
   note: z.string().trim().max(300),
+  categoryId: z.string().nullable().optional(),
 });
 
 export type TransactionFormValues = z.infer<typeof formSchema>;
@@ -60,6 +62,7 @@ export type TransactionFormSubmit = {
   amountToman: number;
   occurredAt: string;
   note: string;
+  categoryId?: string | null;
 };
 
 export function transactionFormDate(iso: string): PickedDateTime {
@@ -87,6 +90,7 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
       amountToman: values.amountToman,
       occurredAt: jalaliToIso(picked.year, picked.month, picked.day, picked.hour, picked.minute),
       note: values.note,
+      categoryId: form.getFieldState("categoryId").isDirty ? values.categoryId : undefined,
     });
   });
 
@@ -110,6 +114,9 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
     <label className="block text-sm font-medium">توضیح
       <Textarea className="mt-2 min-h-20" {...form.register("note")} />
     </label>
+    <Controller name="categoryId" control={form.control} render={({ field }) =>
+      <CategoryPicker kind={form.watch("kind")} note={form.watch("note")} value={field.value} onChange={field.onChange} />
+    } />
     <Button className="w-full" type="submit">{pending ? "در حال ذخیره..." : submitLabel}</Button>
     </fieldset>
   </form>;
