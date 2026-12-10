@@ -78,6 +78,7 @@ export function calculateForecast(input: {
   occurrences: ScheduledOccurrence[];
   transactions: Transaction[];
   historicalDailySpending: ForecastResult["historicalDailySpending"];
+  actualDays: ForecastResult["actualDays"];
   linkedTransactionIds: Set<string>;
 }) {
   const { now, preferences, accounts, schedules, occurrences, transactions, until, historicalDailySpending, linkedTransactionIds } = input;
@@ -145,6 +146,7 @@ export function calculateForecast(input: {
     dataQuality,
     coverage: { selectedAccountCount: selectedIds.size, knownAccountCount: known.length, oldestBalanceAt },
     historicalDailySpending,
+    actualDays: input.actualDays,
     spendingTodayRial: safeNumber(spentToday) ?? Number.MAX_SAFE_INTEGER,
     warnings,
     assumptions: [

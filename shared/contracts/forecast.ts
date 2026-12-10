@@ -49,6 +49,7 @@ export type ForecastDay = {
   scheduledOutRial: number;
   projectedBalanceRial: number | null;
 };
+export type ForecastActualDay = { date: string; totalRial: number | null };
 export type ForecastResult = {
   version: 1;
   asOf: string;
@@ -65,6 +66,7 @@ export type ForecastResult = {
   firstNegativeDay: string | null;
   spendingDayCount: number;
   days: ForecastDay[];
+  actualDays: ForecastActualDay[];
   assumptions: string[];
   dataQuality: "known" | "provisional" | "unavailable";
   coverage: { selectedAccountCount: number; knownAccountCount: number; oldestBalanceAt: string | null };
@@ -72,3 +74,12 @@ export type ForecastResult = {
   spendingTodayRial: number;
   warnings: string[];
 };
+
+export function projectSpendingScenario(projectedBalanceRial: number | null, dailyRial: number, days: number, spentTodayRial: number) {
+  if (projectedBalanceRial === null) return null;
+  const gross = BigInt(days) * BigInt(dailyRial);
+  const todayCredit = BigInt(Math.min(dailyRial, spentTodayRial));
+  const remaining = gross > todayCredit ? gross - todayCredit : 0n;
+  const result = Number(BigInt(projectedBalanceRial) - remaining);
+  return Number.isSafeInteger(result) ? result : null;
+}

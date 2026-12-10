@@ -131,6 +131,16 @@ export function reconcileAccount(accountRef: string, snapshots: AccountSnapshot[
 
 export function projectAccountHistory(accounts: Account[], snapshots: AccountSnapshot[], transactions: Transaction[]) {
   const included = accounts.filter((account) => account.includeInLiquidity && account.status === "active");
+  return accountClosingSeries(included, snapshots, transactions).flatMap(({ date, totalRial }) =>
+    totalRial === null ? [] : [{ date, totalRial }]);
+}
+
+export function accountClosingSeries(
+  included: Account[],
+  snapshots: AccountSnapshot[],
+  transactions: Transaction[],
+  requireAll = false,
+) {
   if (!included.length) return [];
   const day = (time: string) => formatJalaliDay(tehranJalaliDay(time));
   const days = new Set<string>();
@@ -169,13 +179,14 @@ export function projectAccountHistory(accounts: Account[], snapshots: AccountSna
     return series;
   });
   const closing = new Map<number, number>();
-  return [...days].sort().flatMap((date) => {
+  return [...days].sort().map((date) => {
     changes.forEach((series, index) => {
       const amount = series.get(date);
       if (amount === null) closing.delete(index);
       if (amount !== undefined && amount !== null) closing.set(index, amount);
     });
-    const total = closing.size ? safeNumber([...closing.values()].reduce((sum, amount) => sum + BigInt(amount), 0n)) : null;
-    return total === null ? [] : [{ date, totalRial: total }];
+    const complete = closing.size > 0 && (!requireAll || closing.size === included.length);
+    const totalRial = complete ? safeNumber([...closing.values()].reduce((sum, amount) => sum + BigInt(amount), 0n)) : null;
+    return { date, totalRial };
   });
 }

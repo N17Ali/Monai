@@ -19,6 +19,10 @@ test("sets up a forecast, updates the reserve and shows the accessible ledger", 
   await expect(card).toContainText("بودجهٔ روزانه");
   await expect(card.getByText("۱۰۰٬۰۰۰ تومان", { exact: true }).first()).toBeVisible();
   await card.getByText("جدول روزانهٔ پیش‌بینی").click();
-  await expect(card.getByRole("row")).toHaveCount(8);
+  const forecastTable = card.locator("details").filter({ hasText: "جدول روزانهٔ پیش‌بینی" }).getByRole("table");
+  await expect(forecastTable.getByRole("row")).toHaveCount(8);
+  await card.getByText("جدول مانده‌های واقعی").click();
+  const actualTable = card.locator("details").filter({ hasText: "جدول مانده‌های واقعی" }).getByRole("table");
+  await expect(actualTable).toContainText("۸۰۰٬۰۰۰ تومان");
   await expect(card.evaluate((node) => node.scrollWidth <= node.clientWidth + 2)).resolves.toBe(true);
 });

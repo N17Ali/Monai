@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { AccountBalance } from "@shared/contracts/accounts";
 import {
   forecastPreferencesSchema,
+  projectSpendingScenario,
   scheduledCashflowSchema,
   type ForecastPreferences,
   type ForecastResult,
@@ -90,12 +91,8 @@ function ForecastChart({ result }: { result: ForecastResult }) {
   const baseline = result.historicalDailySpending;
   const points = result.days.map((item, index) => {
     const elapsed = Math.min(index + 1, result.spendingDayCount);
-    const project = (daily: number | undefined) => {
-      if (daily === undefined || item.projectedBalanceRial === null) return null;
-      const additional = elapsed * daily - Math.min(elapsed * daily, result.spendingTodayRial, daily);
-      const balance = item.projectedBalanceRial - additional;
-      return Number.isSafeInteger(balance) ? balance : null;
-    };
+    const project = (daily: number | undefined) => daily === undefined ? null
+      : projectSpendingScenario(item.projectedBalanceRial, daily, elapsed, result.spendingTodayRial);
     return {
       ...item,
       scenario: project(preview ? spendingRial : undefined),
@@ -104,8 +101,22 @@ function ForecastChart({ result }: { result: ForecastResult }) {
       high: project(baseline?.highRial),
     };
   });
+  const startingDay = points[0]?.day;
+  const chartPoints = [
+    ...result.actualDays.map(({ date, totalRial }) => ({ day: date, actual: totalRial })),
+    ...(startingDay && result.startingBalanceRial !== null ? [{
+      day: `${startingDay} اکنون`,
+      actual: result.startingBalanceRial,
+      projectedBalanceRial: result.startingBalanceRial,
+      low: result.startingBalanceRial,
+      base: result.startingBalanceRial,
+      high: result.startingBalanceRial,
+      scenario: result.startingBalanceRial,
+    }] : []),
+    ...points,
+  ];
   return <>
-    {result.startingBalanceRial !== null && (
+    {(result.startingBalanceRial !== null || result.actualDays.some((day) => day.totalRial !== null)) && (
       <>
         <label className="block text-sm">برآورد با تغییر موقت خرج روزانه (ریال)
           <input className={`ms-2 w-32 ${fieldClass}`} inputMode="numeric" value={dailySpend} onChange={(event) => setDailySpend(event.target.value)} />
@@ -116,13 +127,18 @@ function ForecastChart({ result }: { result: ForecastResult }) {
         </p>}
         <div className="h-52 min-w-0" aria-hidden="true" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={points}>
+            <LineChart data={chartPoints}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="day" tickFormatter={(value: string) => value.slice(5)} minTickGap={20} />
               <YAxis width={72} tickFormatter={(value: number) => new Intl.NumberFormat("fa-IR", { notation: "compact" }).format(value / 10)} />
               <Tooltip formatter={(value) => amount(typeof value === "number" ? value : null)} />
-              <ReferenceLine y={result.reserveRial} stroke="var(--color-muted-foreground)" />
+              <ReferenceLine y={result.reserveRial} stroke="var(--color-muted-foreground)" label="ذخیره" />
+              <Line dataKey="actual" name="ماندهٔ واقعی" stroke="var(--color-primary)" dot={false} isAnimationActive={false} />
               <Line dataKey="projectedBalanceRial" name="ماندهٔ پیش‌بینی‌شده" stroke="var(--color-primary)" strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+              {points.filter((point) => point.scheduledOutRial > 0 && point.projectedBalanceRial !== null).map((point) => (
+                <ReferenceDot key={point.day} x={point.day} y={point.projectedBalanceRial ?? undefined} r={4}
+                  fill="var(--color-expense)" stroke="var(--color-surface)" />
+              ))}
               {baseline && <>
                 <Line dataKey="low" name="خرج کم" stroke="var(--color-muted-foreground)" strokeDasharray="3 5" dot={false} isAnimationActive={false} />
                 <Line dataKey="base" name="خرج پایه" stroke="var(--color-foreground)" strokeDasharray="3 5" dot={false} isAnimationActive={false} />
@@ -132,6 +148,7 @@ function ForecastChart({ result }: { result: ForecastResult }) {
             </LineChart>
           </ResponsiveContainer>
         </div>
+        <p className="text-xs text-muted-foreground">خط پیوسته ماندهٔ واقعی، خط‌چین مسیر پیش‌بینی و نقطه روز پرداخت برنامه‌ریزی‌شده را نشان می‌دهد.</p>
       </>
     )}
     <details className="text-sm">
@@ -152,6 +169,15 @@ function ForecastChart({ result }: { result: ForecastResult }) {
         </table>
       </div>
     </details>
+    {result.actualDays.length > 0 && <details className="text-sm">
+      <summary>جدول مانده‌های واقعی</summary>
+      <table className="w-full text-start">
+        <thead><tr><th>روز</th><th>ماندهٔ پایان روز</th></tr></thead>
+        <tbody>{result.actualDays.map(({ date, totalRial }) => <tr key={date}>
+          <th scope="row"><bdi>{date}</bdi></th><td>{amount(totalRial)}</td>
+        </tr>)}</tbody>
+      </table>
+    </details>}
   </>;
 }
 
