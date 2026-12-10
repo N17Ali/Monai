@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/shared/api/client";
 import { transactionKeys } from "@/features/transactions/api";
-import { enrichmentKeys, enrichmentQuery } from "./api";
+import { enrichmentKeys, enrichmentQuery, verifyDraft } from "./api";
+import { IosGroupReview } from "./ios-group-review";
 
 const kinds = ["expense", "income", "transfer_out", "transfer_in"] as const;
 const amountFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -34,7 +35,7 @@ function jalaliPartsFromIso(iso: string) {
 function DraftForm({ draft, position, total, onAdvance }: { draft: Transaction; position: number; total: number; onAdvance: () => void }) {
   const queryClient = useQueryClient();
   const form = useForm<EnrichmentUpdateInput>({ resolver: zodResolver(enrichmentUpdateSchema), defaultValues: draftDefaults(draft) });
-  const mutation = useMutation({ mutationFn: (values: EnrichmentUpdateInput) => api(`/api/enrichment/${draft.id}`, { method: "POST", body: JSON.stringify(values) }), onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: enrichmentKeys.all }), queryClient.invalidateQueries({ queryKey: transactionKeys.all })]); toast.success("تراکنش تأیید شد"); onAdvance(); }, onError: () => toast.error("تأیید تراکنش انجام نشد. اطلاعاتت حفظ شد.") });
+  const mutation = useMutation({ mutationFn: (values: EnrichmentUpdateInput) => verifyDraft(draft.id, values), onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: enrichmentKeys.all }), queryClient.invalidateQueries({ queryKey: transactionKeys.all })]); toast.success("تراکنش تأیید شد"); onAdvance(); }, onError: () => toast.error("تأیید تراکنش انجام نشد. اطلاعاتت حفظ شد.") });
   const reject = useMutation({ mutationFn: () => api(`/api/enrichment/${draft.id}`, { method: "DELETE" }), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: enrichmentKeys.all }); toast.success("پیش‌نویس نادیده گرفته شد"); onAdvance(); }, onError: () => toast.error("نادیده گرفتن پیش‌نویس انجام نشد") });
   const errors = form.formState.errors;
   const errorText = (name: keyof EnrichmentUpdateInput) => errors[name]?.message;
@@ -45,25 +46,34 @@ function DraftForm({ draft, position, total, onAdvance }: { draft: Transaction; 
 export function EnrichmentView() {
   const { data, isPending, isError, refetch } = useQuery(enrichmentQuery);
   const [iosOnly, setIosOnly] = useState(false);
+  const [reviewId, setReviewId] = useState<string | null>(null);
   if (isPending) return <p className="text-sm text-muted-foreground" role="status">در حال دریافت پیش‌نویس‌ها...</p>;
   if (isError) return <div role="alert"><p className="text-sm text-expense">پیش‌نویس‌ها بارگذاری نشدند.</p><Button className="mt-3" onClick={() => void refetch()} variant="secondary">تلاش دوباره</Button></div>;
   if (!data?.drafts.length) return <div className="grid min-h-72 place-content-center text-center"><h2 className="font-bold">همه تراکنش‌ها بررسی شده‌اند</h2><p className="mt-2 text-sm text-muted-foreground">پیام‌های جدید اینجا نمایش داده می‌شوند.</p></div>;
   const iosDrafts = data.drafts.filter((draft) => draft.source === "ios_shortcut");
   const showIosOnly = iosOnly && iosDrafts.length > 0;
   const drafts = showIosOnly ? iosDrafts : data.drafts;
+  const reviewIndex = drafts.findIndex((draft) => draft.id === reviewId);
+  const currentIndex = Math.max(0, reviewIndex);
   return (
     <div aria-live="polite" className="space-y-4">
       {iosDrafts.length > 0 && (
         <div aria-label="فیلتر منبع پیش‌نویس" className="flex flex-wrap gap-2" role="group">
-          <Button aria-pressed={!showIosOnly} onClick={() => setIosOnly(false)} size="sm" type="button" variant={showIosOnly ? "outline" : "secondary"}>همه پیش‌نویس‌ها</Button>
-          <Button aria-pressed={showIosOnly} onClick={() => setIosOnly(true)} size="sm" type="button" variant={showIosOnly ? "secondary" : "outline"}>
+          <Button aria-pressed={!showIosOnly} onClick={() => { setIosOnly(false); setReviewId(null); }} size="sm" type="button" variant={showIosOnly ? "outline" : "secondary"}>همه پیش‌نویس‌ها</Button>
+          <Button aria-pressed={showIosOnly} onClick={() => { setIosOnly(true); setReviewId(null); }} size="sm" type="button" variant={showIosOnly ? "secondary" : "outline"}>
             پیش‌نویس‌های iOS ({new Intl.NumberFormat("fa-IR").format(iosDrafts.length)})
           </Button>
         </div>
       )}
-      <DraftForm draft={drafts[0]} key={drafts[0].id} position={1} total={drafts.length} onAdvance={() => {
-        if (showIosOnly && iosDrafts.length === 1) setIosOnly(false);
-      }} />
+      {showIosOnly && reviewIndex < 0 ? <IosGroupReview drafts={iosDrafts} onReview={setReviewId} /> : (
+        <>
+          {showIosOnly && <Button onClick={() => setReviewId(null)} size="sm" type="button" variant="outline">بازگشت به گروه iOS</Button>}
+          <DraftForm draft={drafts[currentIndex]} key={drafts[currentIndex].id} position={currentIndex + 1} total={drafts.length} onAdvance={() => {
+            setReviewId(null);
+            if (showIosOnly && iosDrafts.length === 1) setIosOnly(false);
+          }} />
+        </>
+      )}
     </div>
   );
 }

@@ -13,13 +13,28 @@ test("sets up an iPhone, reviews its draft, and revokes the key", async ({ page 
   await settings.getByRole("button", { name: "پایان راه‌اندازی" }).click();
   await expect(settings.getByRole("textbox", { name: "کلید دستگاه" })).toHaveCount(0);
 
-  const capture = () => page.request.post("/api/imports/ios-shortcut", {
+  const amount = Math.floor(Date.now() % 1_000_000) + 10;
+  const capture = (text = `بانک ملت برداشت ${amount} ریال از حساب شما`) => page.request.post("/api/imports/ios-shortcut", {
     headers: { authorization: `Bearer ${token}` },
-    data: { text: `بانک ملت برداشت ${Math.floor(Date.now() % 1_000_000) + 10} ریال از حساب شما` },
+    data: { text },
   });
-  expect((await capture()).status()).toBe(201);
+  const incomplete = await capture();
+  expect(incomplete.status()).toBe(201);
   await page.goto("/?view=enrichment");
   await expect(page.getByText("میانبر iOS", { exact: true })).toBeVisible();
+  const complete = await capture(`بانک ملت برداشت ${amount} ریال از حساب شما ۱۴۰۳/۰۵/۰۲-۱۴:۳۰`);
+  expect(complete.status()).toBe(201);
+  await page.reload();
+  await page.getByRole("button", { name: /پیش‌نویس‌های iOS/ }).click();
+  const group = page.getByRole("region", { name: "بررسی گروهی پیش‌نویس‌های iOS" });
+  const completedDraft = group.getByRole("checkbox", { name: /۱۴۰۳|1403/ });
+  await expect(group.getByRole("checkbox", { name: /نیازمند بررسی تکی/ }).first()).toBeDisabled();
+  await completedDraft.check();
+  await group.getByRole("button", { name: /تأیید موارد انتخاب‌شده/ }).click();
+  await expect(completedDraft).toHaveCount(0);
+  const pending = await (await page.request.get("/api/enrichment")).json() as { drafts: { id: string }[] };
+  expect(pending.drafts.map((draft) => draft.id)).toContain((await incomplete.json()).id);
+  expect(pending.drafts.map((draft) => draft.id)).not.toContain((await complete.json()).id);
   await page.goto("/?view=settings");
   await settings.getByRole("listitem").filter({ hasText: "آیفون آزمایشی" }).getByRole("button", { name: "لغو دسترسی" }).click();
   await expect(settings.getByText("لغوشده")).toBeVisible();
