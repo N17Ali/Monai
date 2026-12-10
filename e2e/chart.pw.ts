@@ -103,18 +103,19 @@ test.describe("home balance chart", () => {
     await yAxisTicks(page);
 
     const surface = page.locator(".recharts-surface");
-    const surfaceBox = (await surface.boundingBox())!;
     // Fixture: day 1405/06/03 closes at 20M, 1405/06/05 adds a second account
     // at 350M (total 55M), 1405/06/07 moves account A to 280M (total 63M,
     // daily change +8M). Hover near the last point.
-    await page.mouse.move(surfaceBox.x + surfaceBox.width * 0.92, surfaceBox.y + surfaceBox.height / 2);
+    await surface.scrollIntoViewIfNeeded();
+    const plotBox = (await surface.boundingBox())!;
+    await page.mouse.move(plotBox.x + plotBox.width * 0.92, plotBox.y + plotBox.height / 2);
     const tooltip = page.locator(".recharts-tooltip-wrapper");
     await expect(tooltip).toContainText("1405/06/07");
     await expect(tooltip).toContainText("تغییر روزانه: ۸ میلیون تومان");
     await expect(tooltip).toContainText("مانده کل: ۶۳٬۰۰۰٬۰۰۰ تومان");
 
     // And near the first data point: opening day has no daily change.
-    await page.mouse.move(surfaceBox.x + surfaceBox.width * 0.1, surfaceBox.y + surfaceBox.height / 2);
+    await page.mouse.move(plotBox.x + plotBox.width * 0.1, plotBox.y + plotBox.height / 2);
     await expect(tooltip).toContainText("1405/06/03");
     await expect(tooltip).toContainText("تغییر روزانه: ۰ تومان");
     await expect(tooltip).toContainText("مانده کل: ۲۰٬۰۰۰٬۰۰۰ تومان");
