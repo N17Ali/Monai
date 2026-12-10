@@ -1,5 +1,6 @@
-import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type ToolSet, type UIMessage } from "ai";
 import { z } from "zod";
+import { forecastDaySchema, type ForecastResult } from "../../../shared/contracts/forecast";
 import type { TransferLink } from "../../../shared/contracts/accounts";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../../../shared/contracts/ai-widget";
@@ -34,6 +35,7 @@ export function createChatRoutes(options: {
   loadVerifiedTransactions: () => Promise<Transaction[]>;
   accounts?: AccountStorage;
   loadTransferLinks?: () => Promise<TransferLink[]>;
+  getForecast?: (until?: string | null) => Promise<ForecastResult>;
 }) {
   const { chat, config, loadVerifiedTransactions } = options;
   const admitChat = config.admitChat ?? createMemoryChatAdmission();
@@ -94,6 +96,7 @@ export function createChatRoutes(options: {
         system: buildSystemPrompt() + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
         messages: await convertToModelMessages([...modelHistory, current]),
         tools: {
+          ...forecastTools(options.getForecast),
           summarize_transactions: createSummarizeTool(transactions),
           list_notes: createListNotesTool(transactions),
           list_transaction_items: createTransactionItemsTool(transactions),
@@ -121,4 +124,14 @@ export function createChatRoutes(options: {
       throw error;
     }
   };
+}
+
+function forecastTools(getForecast: ((until?: string | null) => Promise<ForecastResult>) | undefined): ToolSet {
+  if (!getForecast) return {};
+  const readForecast = tool({
+    description: "Read a deterministic cash flow and safe-to-spend estimate in Iranian rial. Dates use YYYY/MM/DD in the Jalali calendar. Respect stated assumptions and uncertainty.",
+    inputSchema: z.object({ until: forecastDaySchema.optional() }),
+    execute: ({ until }) => getForecast(until),
+  });
+  return { forecast_cashflow: readForecast, calculate_safe_to_spend: readForecast };
 }

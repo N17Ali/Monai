@@ -43,6 +43,7 @@ export function devApi(options: { aiApiKey?: string; chatGenui?: boolean }): Plu
     name: "monai-dev-api",
     configureServer(server) {
       const app = createApp({
+        cashflowForecast: true,
         storage: createMemoryStorage(USER_ID),
         config: { aiApiKey: options.aiApiKey, chatGenui: options.chatGenui, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
       });

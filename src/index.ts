@@ -15,6 +15,7 @@ export default {
     if (!path.startsWith("/api/")) return env.ASSETS.fetch(request);
     const db = createDb(env.DB);
     const app = createApp({
+      cashflowForecast: env.CASHFLOW_FORECAST === "true",
       storage: createD1Storage(db, USER_ID),
       config: {
         aiApiKey: env.GOOGLE_API_KEY,
