@@ -4,10 +4,18 @@ import type { AccountProjection } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { rialToToman } from "../../../shared/money";
 import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
+import { containsSensitiveCode } from "../../../shared/parsing/sms";
 import { formatJalaliDateTime } from "../../../shared/parsing/jalali";
 
 const jalaliDate = z.string().regex(/^\d{4}\/\d{2}\/\d{2}$/);
 const MAX_ITEMS = 20;
+
+export function minimizeFinancialNote(note: string | null): string | null {
+  if (note === null || containsSensitiveCode(note)) return null;
+  return note
+    .replace(/[0-9۰-۹٠-٩](?:[\s.\-]*[0-9۰-۹٠-٩]){5,}/g, "••••")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "••••");
+}
 
 export function createTransactionItemsTool(transactions: Transaction[]) {
   return tool({

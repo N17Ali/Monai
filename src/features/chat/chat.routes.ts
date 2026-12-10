@@ -16,7 +16,7 @@ import { listTransferSuggestions } from "../accounts/transfers.routes";
 import { parseJson } from "../../shared/http";
 import { createMemoryChatAdmission, type ChatAdmission } from "./chat.admission";
 import type { ChatStorage } from "./chat.storage";
-import { createAccountBalancesTool, createTransactionItemsTool } from "./financial-context";
+import { createAccountBalancesTool, createTransactionItemsTool, minimizeFinancialNote } from "./financial-context";
 import { buildSystemPrompt } from "./system-prompt";
 import { createListCategoriesTool, createListNotesTool, createSummarizeTool } from "./summary";
 import { createFinancialWidgetTool } from "./widgets/financial-widget";
@@ -96,7 +96,7 @@ export function createChatRoutes(options: {
       const observed = withLegacyBalances(verified);
       const projection = accounts?.length ? projectAccounts(accounts, snapshots ?? [], observed) : undefined;
       const linked = new Set(links?.flatMap((link) => [link.outTxId, link.inTxId]));
-      const transactions = verified.map((item) => ({ ...item, internalTransfer: linked.has(item.id) }));
+      const transactions = verified.map((item) => ({ ...item, userNote: minimizeFinancialNote(item.userNote), internalTransfer: linked.has(item.id) }));
       const result = streamText({
         model: config.createChatModel(config.aiApiKey),
         system: buildSystemPrompt(undefined, Boolean(categories)) + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
