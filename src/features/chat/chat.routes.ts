@@ -3,9 +3,12 @@ import { z } from "zod";
 import type { TransferLink } from "../../../shared/contracts/accounts";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import type { Transaction } from "../../../shared/contracts/transaction";
+import { rialToToman, tomanToRial } from "../../../shared/money";
+import { formatJalaliDateTime } from "../../../shared/parsing/jalali";
 import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
 import type { AccountStorage } from "../accounts/accounts.storage";
 import { projectAccounts } from "../accounts/ledger";
+import { listTransferSuggestions } from "../accounts/transfers.routes";
 import type { ChatStorage } from "./chat.storage";
 import { accountBalancesForChat, buildSystemPrompt } from "./system-prompt";
 import { createListNotesTool, createSummarizeTool } from "./summary";
@@ -70,6 +73,22 @@ export function createChatRoutes(options: {
             description: "Read calculated account balances, reported balances, freshness, and uncertainty. All amounts are in Toman.",
             inputSchema: z.object({}),
             execute: async () => accountBalancesForChat(projection),
+          }),
+          list_transfer_candidates: tool({
+            description: "Read possible unconfirmed internal transfer pairs, using the same account, direction, amount and timing rules as the Settings review. This tool cannot change records.",
+            inputSchema: z.object({ amountToman: z.number().positive().max(Number.MAX_SAFE_INTEGER / 10).optional() }),
+            execute: async ({ amountToman }) => {
+              const names = new Map(accounts?.map((item) => [item.id, item.name]));
+              return { candidates: listTransferSuggestions(
+                transactions, accounts ?? [], links ?? [], amountToman === undefined ? undefined : tomanToRial(amountToman), 10,
+              ).map(({ out, incoming }) => ({
+                from: out.accountRef ? names.get(out.accountRef) : undefined,
+                to: incoming.accountRef ? names.get(incoming.accountRef) : undefined,
+                amountToman: rialToToman(out.amountRial),
+                sentAt: formatJalaliDateTime(out.occurredAt),
+                receivedAt: formatJalaliDateTime(incoming.occurredAt),
+              })) };
+            },
           }),
         } : {}),
       },

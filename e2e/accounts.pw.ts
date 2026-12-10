@@ -45,3 +45,31 @@ test("attaches evidence without a duplicate and retains a reconciliation note", 
   await account.getByRole("button", { name: "بررسی مانده" }).click();
   await expect(account.getByLabel("یادداشت رسیدگی")).toHaveValue("منتظر صورت‌حساب");
 });
+
+test("previews a duplicate account merge and displays its saved audit", async ({ page, request }, testInfo) => {
+  test.slow();
+  const suffix = `${testInfo.project.name} ${crypto.randomUUID().slice(0, 6)}`;
+  const sourceName = `حساب تکراری ${suffix}`;
+  const targetName = `حساب اصلی ${suffix}`;
+  const create = async (name: string) => {
+    const response = await request.post("/api/accounts", { data: {
+      name, type: "other", bankId: null, maskedIdentifier: null, includeInLiquidity: true,
+    } });
+    expect(response.status()).toBe(201);
+    return (await response.json()).account.id as string;
+  };
+  await create(sourceName);
+  const target = await create(targetName);
+  await page.goto("/?view=settings");
+
+  const source = page.getByRole("article").filter({ has: page.getByRole("heading", { name: new RegExp(sourceName, "u") }) });
+  await source.getByText("ادغام حساب تکراری", { exact: true }).click();
+  await source.getByRole("combobox", { name: "حساب مقصد" }).selectOption({ value: target });
+  await source.getByRole("button", { name: "پیش‌نمایش ادغام" }).click();
+  await expect(source.getByText(/ماندهٔ پیش‌بینی‌شدهٔ مقصد/u)).toBeVisible();
+  await expect(source.getByRole("button", { name: "بایگانی", exact: true })).toBeVisible();
+  await source.getByRole("button", { name: "تأیید ادغام این دو حساب" }).click();
+  await expect(source.getByRole("heading")).toContainText("بایگانی‌شده");
+  await page.getByText("تعیین حساب داده‌های قبلی و سوابق ادغام", { exact: true }).click();
+  await expect(page.getByText(new RegExp(`${sourceName} در ${targetName}`, "u"))).toBeVisible();
+});
