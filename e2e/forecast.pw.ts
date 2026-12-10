@@ -11,7 +11,9 @@ test("sets up a forecast, updates the reserve and shows the accessible ledger", 
   const card = page.getByRole("region", { name: "پیش‌بینی جریان نقدی" });
   await card.getByRole("button", { name: "تنظیم پیش‌بینی" }).click();
   const settings = card.locator("form").first();
-  for (const selected of await settings.getByRole("checkbox", { checked: true }).all()) await selected.uncheck();
+  for (const checkbox of await settings.getByRole("checkbox").all()) {
+    if (await checkbox.isChecked()) await checkbox.uncheck();
+  }
   await settings.getByRole("checkbox", { name }).check();
   await settings.getByRole("textbox", { name: /ذخیره/ }).fill("۱۰۰۰۰۰۰");
   await settings.getByRole("combobox", { name: "افق پیش‌بینی" }).selectOption("7");
