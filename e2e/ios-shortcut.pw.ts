@@ -20,11 +20,10 @@ test("sets up an iPhone, reviews its draft, and revokes the key", async ({ page 
   });
   const incomplete = await capture();
   expect(incomplete.status()).toBe(201);
-  await page.goto("/?view=enrichment");
-  await expect(page.getByText("میانبر iOS", { exact: true })).toBeVisible();
   const complete = await capture(`بانک ملت برداشت ${amount} ریال از حساب شما ۱۴۰۳/۰۵/۰۲-۱۴:۳۰`);
   expect(complete.status()).toBe(201);
-  await page.reload();
+  await page.getByRole("navigation").getByRole("button", { name: "تکمیل اطلاعات" }).click();
+  await expect(page.getByText("میانبر iOS", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /پیش‌نویس‌های iOS/ }).click();
   const group = page.getByRole("region", { name: "بررسی گروهی پیش‌نویس‌های iOS" });
   const completedDraft = group.getByRole("checkbox", { name: /۱۴۰۳|1403/ });
@@ -35,7 +34,7 @@ test("sets up an iPhone, reviews its draft, and revokes the key", async ({ page 
   const pending = await (await page.request.get("/api/enrichment")).json() as { drafts: { id: string }[] };
   expect(pending.drafts.map((draft) => draft.id)).toContain((await incomplete.json()).id);
   expect(pending.drafts.map((draft) => draft.id)).not.toContain((await complete.json()).id);
-  await page.goto("/?view=settings");
+  await page.getByRole("navigation").getByRole("button", { name: "تنظیمات" }).click();
   await settings.getByRole("listitem").filter({ hasText: "آیفون آزمایشی" }).getByRole("button", { name: "لغو دسترسی" }).click();
   await expect(settings.getByText("لغوشده")).toBeVisible();
   expect((await capture()).status()).toBe(401);
