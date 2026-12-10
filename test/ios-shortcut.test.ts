@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { iosShortcutImportResponseSchema } from "../shared/contracts/api";
 import { createApp } from "../src/app";
 import { createD1IosCapture } from "../src/features/imports/ios-capture.d1";
-import type { IosCaptureOptions } from "../src/features/imports/ios-capture.routes";
+import { isIosCaptureDeviceRequest, type IosCaptureOptions } from "../src/features/imports/ios-capture.routes";
 import { createMemoryDeviceStorage } from "../src/features/imports/ios-device.memory";
 import { createMemoryStorage } from "../src/infrastructure/storage.memory";
 
@@ -14,6 +14,20 @@ const devices = "/api/imports/ios-devices";
 const capture = "/api/imports/ios-shortcut";
 const message = "بانک تجارت پرداخت ۴۵۰٬۰۰۰ ریال، حساب 123456789، ۱۴۰۳/۰۵/۰۲-۱۴:۳۰، مانده ۹۰٬۰۰۰ ریال";
 const authenticateSession = async (request: Request) => request.headers.get("x-test-session");
+
+it.each([
+  ["POST", capture, true],
+  ["POST", `${capture}/test`, true],
+  ["GET", capture, false],
+  ["OPTIONS", `${capture}/test`, false],
+  ["POST", `${capture}/`, false],
+  ["POST", `${capture}/testing`, false],
+  ["POST", `${capture}%2Ftest`, false],
+  ["POST", `${devices}/test`, false],
+  ["POST", "/api/chat", false],
+])("restricts device ingress to exact capture POST paths (%s %s)", (method, path, allowed) => {
+  expect(isIosCaptureDeviceRequest(new Request(`${origin}${path}`, { method }))).toBe(allowed);
+});
 
 // Exercise the real migrations, SQL statements and constraints with SQLite.
 // The facade implements only D1 methods used by these adapters.
