@@ -45,8 +45,8 @@ function setup(userId: string, backend?: D1Database, enabled = true) {
   const send = (path: string, method = "GET", data?: object) => app(new Request(`https://test.local/api${path}`, {
     method, headers: { "content-type": "application/json" }, body: data && JSON.stringify(data),
   }));
-  async function createAccount(withOpening = true) {
-    const response = await send("/accounts", "POST", { ...accountInput, ...(withOpening ? { opening } : {}) });
+  async function createAccount(withOpening = true, initialBalance = opening) {
+    const response = await send("/accounts", "POST", { ...accountInput, ...(withOpening ? { opening: initialBalance } : {}) });
     expect(response.status).toBe(201);
     return ((await response.json()) as { account: Account }).account.id;
   }
@@ -132,4 +132,20 @@ it("includes today's spending for a custom horizon and excludes it when payday i
     ...common, payday: { type: "payday", nextDueDay: today, recurrence: { type: "once" }, override: null },
   })).status).toBe(200);
   expect(await app.forecast()).toMatchObject({ horizonEnd: today, spendingDayCount: 0, safeDailyRial: 0 });
+});
+
+it("labels old balances and recent account discrepancies as provisional", async () => {
+  const app = setup("alice");
+  const staleAccount = await app.createAccount(true, { ...opening, observedAt: "2026-11-20T10:00:00.000Z" });
+  expect((await app.configure(staleAccount)).status).toBe(200);
+  expect(await app.forecast()).toMatchObject({
+    dataQuality: "provisional", warnings: expect.arrayContaining([expect.stringContaining("قدیمی")]),
+  });
+  const updated = await app.send(`/accounts/${staleAccount}/snapshots`, "POST", {
+    observedAt: opening.observedAt, balanceRial: opening.balanceRial - 1_000_000, source: "manual", note: "Current balance",
+  });
+  expect(updated.status).toBe(201);
+  expect(await app.forecast()).toMatchObject({
+    dataQuality: "provisional", warnings: expect.arrayContaining([expect.stringContaining("مغایرت")]),
+  });
 });
