@@ -1,9 +1,13 @@
-import { convertToModelMessages, generateId, stepCountIs, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import { z } from "zod";
+import type { TransferLink } from "../../../shared/contracts/accounts";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
+import type { AccountStorage } from "../accounts/accounts.storage";
+import { projectAccounts } from "../accounts/ledger";
 import type { ChatStorage } from "./chat.storage";
-import { buildSystemPrompt } from "./system-prompt";
+import { accountBalancesForChat, buildSystemPrompt } from "./system-prompt";
 import { createListNotesTool, createSummarizeTool } from "./summary";
 
 export type ChatModelFactory = (apiKey: string) => Parameters<typeof streamText>[0]["model"];
@@ -16,7 +20,13 @@ export type ChatConfig = {
 
 // Chat application module: request handling and the model boundary live behind
 // this interface. The storage port is injected so D1 and in-memory share it.
-export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]> }) {
+export function createChatRoutes(options: {
+  chat: ChatStorage;
+  config: ChatConfig;
+  loadVerifiedTransactions: () => Promise<Transaction[]>;
+  accounts?: AccountStorage;
+  loadTransferLinks?: () => Promise<TransferLink[]>;
+}) {
   const { chat, config, loadVerifiedTransactions } = options;
   return async function chatRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/chat/conversations" && request.method === "GET") {
@@ -38,18 +48,30 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
     if (!config.aiApiKey) return Response.json({ error: "سرویس هوش مصنوعی پیکربندی نشده است" }, { status: 503 });
     const { conversationId, messages } = chatRequestSchema.parse(await request.json());
     const transactions = await loadVerifiedTransactions();
-    const balances = summarizeBalances(withLegacyBalances(transactions));
+    const observed = withLegacyBalances(transactions);
+    const [accounts, snapshots, links] = await Promise.all([options.accounts?.list(), options.accounts?.listSnapshots(), options.loadTransferLinks?.()]);
+    const projection = accounts?.length ? projectAccounts(accounts, snapshots ?? [], observed) : undefined;
+    const balances = summarizeBalances(observed);
+    const linked = new Set(links?.flatMap((link) => [link.outTxId, link.inTxId]));
+    const economicTransactions = transactions.map((item) => ({ ...item, internalTransfer: linked.has(item.id) }));
     const result = streamText({
       model: config.createChatModel(config.aiApiKey),
-      system: buildSystemPrompt(transactions, balances),
+      system: buildSystemPrompt(economicTransactions, balances, undefined, projection),
       messages: await convertToModelMessages(messages as UIMessage[]),
       // The tools close over the full verified list, so every sum the model
       // reports is computed in code over all transactions — the 100-item
       // context sample is for itemization only. Discovery → summarize → answer
       // fits well inside five steps, with room for one retry on unknown notes.
       tools: {
-        summarize_transactions: createSummarizeTool(transactions),
-        list_notes: createListNotesTool(transactions),
+        summarize_transactions: createSummarizeTool(economicTransactions),
+        list_notes: createListNotesTool(economicTransactions),
+        ...(projection ? {
+          get_account_balances: tool({
+            description: "Read calculated account balances, reported balances, freshness, and uncertainty. All amounts are in Toman.",
+            inputSchema: z.object({}),
+            execute: async () => accountBalancesForChat(projection),
+          }),
+        } : {}),
       },
       stopWhen: stepCountIs(5),
     });

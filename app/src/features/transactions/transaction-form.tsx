@@ -9,6 +9,7 @@ import { jalaliToIso, nowJalaliTehran } from "@shared/parsing/jalali";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { AccountSelect } from "@/features/accounts/account-select";
 
 const kinds = ["expense", "income", "transfer_out", "transfer_in"] as const;
 const amountFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -48,6 +49,7 @@ function DateTimePicker({ value, onChange }: { value: PickedDateTime; onChange: 
 }
 
 const formSchema = z.object({
+  accountRef: z.string().uuid().nullable().optional(),
   kind: z.enum(kinds),
   amountToman: z.number().positive("مبلغ باید بیشتر از صفر باشد"),
   occurredAt: z.custom<PickedDateTime>((value) => value != null, "تاریخ را وارد کنید"),
@@ -56,6 +58,7 @@ const formSchema = z.object({
 
 export type TransactionFormValues = z.infer<typeof formSchema>;
 export type TransactionFormSubmit = {
+  accountRef?: string | null;
   kind: EditableTransactionKind;
   amountToman: number;
   occurredAt: string;
@@ -87,11 +90,13 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
       amountToman: values.amountToman,
       occurredAt: jalaliToIso(picked.year, picked.month, picked.day, picked.hour, picked.minute),
       note: values.note,
+      ...(form.formState.dirtyFields.accountRef ? { accountRef: values.accountRef } : {}),
     });
   });
 
   return <form aria-busy={pending} className="mt-5" onSubmit={submit}>
     <fieldset className="space-y-4 disabled:opacity-70" disabled={pending}>
+    <Controller name="accountRef" control={form.control} render={({ field }) => <AccountSelect value={field.value} onChange={field.onChange} />} />
     <Controller name="kind" control={form.control} render={({ field }) => <fieldset>
       <legend className="mb-2 text-sm font-medium">نوع تراکنش</legend>
       <div className="grid grid-cols-2 gap-2">

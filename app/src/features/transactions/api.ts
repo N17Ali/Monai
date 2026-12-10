@@ -2,6 +2,7 @@ import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from 
 import { toast } from "sonner";
 import { transactionListResponseSchema } from "@shared/contracts/api";
 import type { VerifiedTransactionUpdateInput } from "@shared/contracts/transaction";
+import { accountsQuery } from "@/features/accounts/api";
 import { api } from "@/shared/api/client";
 
 export const TRANSACTIONS_PAGE_SIZE = 50;
@@ -32,7 +33,7 @@ export function useUpdateTransaction() {
     mutationFn: ({ id, ...values }: { id: string } & VerifiedTransactionUpdateInput) =>
       api(`/api/transactions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(values) }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey })]);
       toast.success("تراکنش ویرایش شد");
     },
     onError: () => toast.error("ویرایش تراکنش انجام نشد"),
@@ -44,7 +45,7 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (id: string) => api(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey })]);
       toast.success("تراکنش حذف شد");
     },
     onError: () => toast.error("حذف تراکنش انجام نشد"),
