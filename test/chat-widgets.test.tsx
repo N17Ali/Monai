@@ -31,6 +31,7 @@ describe("bounded financial widgets", () => {
       { ...chart, points: Array.from({ length: 60 }, (_, index) => ({ label: `${"界".repeat(74)}${index}`, values: [null] })), warnings: Array.from({ length: 8 }, () => "界".repeat(200)) },
       { ...chart, type: "donut", points: [{ label: "A", values: [-1] }] },
       { ...chart, type: "donut", points: [{ label: "A", values: [0] }] },
+      { ...chart, type: "forecast", quality: "known", safeDailyRial: 10, safeToSpendRial: 50, reserveRial: 20 },
     ]) expect(aiWidgetSchema.safeParse(widget).success).toBe(false);
   });
 

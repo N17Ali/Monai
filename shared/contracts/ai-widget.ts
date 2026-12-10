@@ -37,6 +37,10 @@ export const aiWidgetSchema = z.discriminatedUnion("type", [
   if (new Set(widget.series.map(({ key }) => key)).size !== widget.series.length) fail("Duplicate series keys");
   if (new Set(widget.points.map(({ label }) => label)).size !== widget.points.length) fail("Duplicate point labels");
   if (widget.points.some(({ values }) => values.length !== widget.series.length)) fail("Point and series lengths differ");
+  if (widget.type === "forecast" && (widget.series.length !== 2 || widget.series[0]?.key !== "balance"
+    || widget.series[1]?.key !== "reserve" || widget.points.some(({ values }) => values[1] !== widget.reserveRial))) {
+    fail("Invalid forecast series");
+  }
   if (widget.type === "donut") {
     const values = widget.points.map((point) => point.values[0]);
     if (widget.series.length !== 1 || values.some((value) => value === null || value < 0) || !values.some((value) => (value ?? 0) > 0)) {
