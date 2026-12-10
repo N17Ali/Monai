@@ -18,6 +18,7 @@ function toTransaction(row: TransactionRow): Transaction {
     accountId: row.accountId,
     ...(row.accountRef != null ? { accountRef: row.accountRef } : {}),
     balanceAfterRial: row.balanceAfterRial,
+    ...(row.smsObservedAt != null ? { smsObservedAt: row.smsObservedAt } : {}),
     bankDescription: row.bankDescription,
     userNote: row.userNote,
     categoryId: row.categoryId,
@@ -57,6 +58,19 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
       }
     },
     unlinkTransfer: async (id) => (await db.delete(transferLinks).where(ownedTransfer(id)).returning({ id: transferLinks.id })).length > 0,
+    attachTransferSms: async (draftId, legId, accountRef) => {
+      try {
+        const rows = await db.update(transactions)
+          .set({ accountRef, matchedTransferTxId: legId, status: "rejected" })
+          .where(and(eq(transactions.id, draftId), eq(transactions.userId, userId), eq(transactions.status, "needs_review")))
+          .returning({ id: transactions.id });
+        return rows.length > 0;
+      } catch (error) {
+        const details = error instanceof Error ? String(error.cause ?? error) : String(error);
+        if (/invalid transfer SMS match|invalid account reference|UNIQUE constraint failed/i.test(details)) return false;
+        throw error;
+      }
+    },
     createDraft: async (draft) => {
       try {
         await db.insert(transactions).values({

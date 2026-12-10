@@ -1,5 +1,6 @@
 import { createAccountRoutes } from "./features/accounts/accounts.routes";
 import { createTransferRoutes } from "./features/accounts/transfers.routes";
+import { createTransferEvidenceRoutes } from "./features/accounts/transfer-evidence.routes";
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
 import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes";
 import { createImportRoutes } from "./features/imports/import.routes";
@@ -20,6 +21,7 @@ export function createApp(options: AppOptions) {
   const { storage } = options;
   const accountRoutes = storage.accounts && createAccountRoutes(storage.accounts, storage.transactions);
   const transferRoutes = storage.accounts && createTransferRoutes(storage.accounts, storage.transactions);
+  const transferEvidenceRoutes = storage.accounts && createTransferEvidenceRoutes(storage.accounts, storage.transactions);
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
@@ -39,6 +41,7 @@ export function createApp(options: AppOptions) {
         (await chatRoutes(request, path)) ??
         (await accountRoutes?.(request, path)) ??
         (await transferRoutes?.(request, path)) ??
+        (await transferEvidenceRoutes?.(request, path)) ??
         (await transactionRoutes(request, path)) ??
         (await enrichmentRoutes(request, path)) ??
         (await importRoutes(request, path)) ??

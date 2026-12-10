@@ -8,6 +8,10 @@ const sign: Record<TransactionKind, -1 | 0 | 1> = {
   expense: -1, fee: -1, transfer_out: -1, cash_withdrawal: -1, unknown: 0,
 };
 
+function movementTime(transaction: Transaction) {
+  return transaction.smsObservedAt ?? transaction.occurredAt;
+}
+
 export function accountDelta(kind: TransactionKind, amountRial: number) {
   return sign[kind] && Number.isSafeInteger(amountRial) ? amountRial * sign[kind] : null;
 }
@@ -35,7 +39,7 @@ function snapshotSequence(snapshots: AccountSnapshot[], transactions: Transactio
       ? [{
           id: item.id,
           accountRef: item.accountRef,
-          observedAt: item.occurredAt,
+          observedAt: movementTime(item),
           balanceRial: item.balanceAfterRial,
           source: "bank",
           sourceTransactionId: item.id,
@@ -56,7 +60,7 @@ function movement(
   let through = from.observedAt;
   let uncertain = false;
   for (const transaction of transactions) {
-    const time = transaction.occurredAt;
+    const time = movementTime(transaction);
     if (time < from.observedAt || (to && time > to.observedAt) || transaction.id === from.sourceTransactionId) continue;
     transactionIds.push(transaction.id);
     if (time > through) through = time;
@@ -142,21 +146,24 @@ export function projectAccountHistory(accounts: Account[], snapshots: AccountSna
       events.set(when, current);
       return current;
     }
-    for (const item of applicable) at(item.occurredAt).transactions.push(item);
+    for (const item of applicable) at(movementTime(item)).transactions.push(item);
     for (const item of sequence) at(item.observedAt).snapshots.push(item);
     const series = new Map<string, number | null>();
     let balance: bigint | null = null;
     let uncertain = false;
     let latestReportInferred = false;
+    let mostRecentSourceTransactionId: string | null = null;
     for (const [time, event] of [...events].sort(([a], [b]) => a.localeCompare(b))) {
       const verified = event.snapshots.filter((snapshot) => snapshot.quality === "verified");
       const baseline = verified.at(-1);
       if (event.snapshots.length) latestReportInferred = event.snapshots.at(-1)?.quality === "inferred";
       if (baseline) {
         balance = BigInt(baseline.balanceRial);
+        mostRecentSourceTransactionId = baseline.sourceTransactionId;
         uncertain = verified.length > 1 || event.transactions.some((item) => item.id !== baseline.sourceTransactionId);
       } else if (balance !== null) {
         for (const item of event.transactions) {
+          if (item.id === mostRecentSourceTransactionId) continue;
           const delta = accountDelta(item.kind, item.amountRial);
           if (item.dateWasInferred || delta === null) uncertain = true;
           else balance += BigInt(delta);

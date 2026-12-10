@@ -1,5 +1,6 @@
 import type { TransferLink } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
+import { transferSmsMatches } from "../accounts/transfer-evidence";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
 type Record = { transaction: Transaction; fingerprint: string | null; createdAt: string };
@@ -21,6 +22,7 @@ function compareVerified(a: Transaction, b: Transaction) {
 export function createMemoryTransactionStorage(_userId: string, seed: Transaction[] = []): TransactionStorage {
   const records = new Map<string, Record>();
   const links = new Map<string, TransferLink>();
+  const matches = new Map<string, string>();
   const fingerprintIndex = new Map<string, string>();
 
   for (const transaction of seed) records.set(transaction.id, toRecord(transaction, transaction.occurredAt));
@@ -55,6 +57,15 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
     }
   }
 
+  function returnTransferSms(id: string) {
+    const draftId = matches.get(id);
+    if (!draftId) return false;
+    const draft = records.get(draftId);
+    if (draft) draft.transaction = { ...draft.transaction, status: "needs_review" };
+    matches.delete(id);
+    return true;
+  }
+
   return {
     createTransfer: async (link, legs) => {
       if (legs.some((leg) => records.has(leg.id))) throw new Error("Duplicate transfer transaction id");
@@ -74,6 +85,17 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       return true;
     },
     unlinkTransfer: async (id) => links.delete(id),
+    attachTransferSms: async (draftId, legId, accountRef) => {
+      const draft = records.get(draftId);
+      const leg = records.get(legId);
+      const linked = [...links.values()].some((link) => link.inTxId === legId || link.outTxId === legId);
+      if (!draft || !leg || !linked || !transferSmsMatches(draft.transaction, leg.transaction, accountRef)) return false;
+      const { occurredAt, sourceDateText, bankId, accountId, balanceAfterRial, originalMessage } = draft.transaction;
+      leg.transaction = { ...leg.transaction, smsObservedAt: occurredAt, sourceDateText, bankId, accountId, balanceAfterRial, originalMessage };
+      draft.transaction = { ...draft.transaction, status: "rejected", accountRef };
+      matches.set(legId, draftId);
+      return true;
+    },
     createDraft: async (draft) => {
       if (fingerprintIndex.has(draft.fingerprint)) return { status: "duplicate" };
       const transaction: Transaction = {
@@ -135,7 +157,12 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       const current = record.transaction;
       const updated = { ...current, ...correction };
       if (current.kind !== updated.kind || current.amountRial !== updated.amountRial ||
-          current.accountRef !== updated.accountRef || current.occurredAt !== updated.occurredAt) unlinkForTransaction(id);
+          current.accountRef !== updated.accountRef || current.occurredAt !== updated.occurredAt) {
+        unlinkForTransaction(id);
+        if (returnTransferSms(id)) Object.assign(updated, {
+          smsObservedAt: undefined, sourceDateText: null, bankId: null, accountId: null, balanceAfterRial: null, originalMessage: null,
+        });
+      }
       record.transaction = updated;
       return true;
     },
@@ -144,6 +171,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       if (!record || record.transaction.status !== "verified") return false;
       records.delete(id);
       unlinkForTransaction(id);
+      returnTransferSms(id);
       if (record.fingerprint != null && fingerprintIndex.get(record.fingerprint) === id) fingerprintIndex.delete(record.fingerprint);
       return true;
     },

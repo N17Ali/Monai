@@ -32,6 +32,7 @@ export const transactionSchema = z.object({
   accountId: z.string().nullable(),
   accountRef: z.string().uuid().nullable().optional(),
   balanceAfterRial: z.number().int().nullable(),
+  smsObservedAt: z.iso.datetime().optional(),
   bankDescription: z.string().nullable(),
   userNote: z.string().nullable(),
   categoryId: z.string().nullable(),

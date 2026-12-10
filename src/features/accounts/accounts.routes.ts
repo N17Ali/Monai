@@ -1,10 +1,21 @@
-import { createAccountSchema, createSnapshotSchema, updateAccountSchema } from "../../../shared/contracts/accounts";
-import type { Account, AccountSnapshot } from "../../../shared/contracts/accounts";
+import { createAccountSchema, createSnapshotSchema, reconciliationReviewSchema, updateAccountSchema } from "../../../shared/contracts/accounts";
+import type { Account, AccountSnapshot, ReconciliationCase } from "../../../shared/contracts/accounts";
+import type { Transaction } from "../../../shared/contracts/transaction";
 import { withLegacyBalances } from "../../../shared/parsing/balance";
 import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "../transactions/transaction.storage";
 import type { AccountStorage } from "./accounts.storage";
 import { projectAccounts, projectAccountHistory, reconcileAccount } from "./ledger";
+
+async function caseVersion(item: ReconciliationCase, transactions: ReadonlyMap<string, Transaction>) {
+  const resolvedLegs = item.transactionIds.map((id) => {
+    const tx = transactions.get(id);
+    return [id, tx?.kind, tx?.amountRial, tx?.occurredAt, tx?.smsObservedAt, tx?.dateWasInferred];
+  });
+  const data = new TextEncoder().encode(JSON.stringify([item, resolvedLegs]));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 export function createAccountRoutes(accounts: AccountStorage, transactions: TransactionStorage) {
   const notFound = () => json({ error: "حساب پیدا نشد" }, { status: 404 });
@@ -46,10 +57,27 @@ export function createAccountRoutes(accounts: AccountStorage, transactions: Tran
         ? json({ snapshot }, { status: 201 })
         : json({ error: "مانده آغازین قبلاً ثبت شده است" }, { status: 409 });
     }
-    if (request.method === "GET" && action === "reconciliation") {
+    if (action === "reconciliation" && (request.method === "GET" || request.method === "PATCH")) {
       const [list, snapshots, ledger] = await listLedger();
       if (!list.some((item) => item.id === id)) return notFound();
-      return json({ cases: reconcileAccount(id, snapshots, withLegacyBalances(ledger)) });
+      const observed = withLegacyBalances(ledger);
+      const byId = new Map(observed.map((item) => [item.id, item]));
+      const cases = reconcileAccount(id, snapshots, observed);
+      if (request.method === "PATCH") {
+        const input = await parseJson(request, reconciliationReviewSchema);
+        const item = cases.find((entry) => entry.fromSnapshotId === input.fromSnapshotId && entry.toSnapshotId === input.toSnapshotId);
+        if (!item || await caseVersion(item, byId) !== input.caseVersion) {
+          return json({ error: "مغایرت تغییر کرده است. جزئیات را دوباره بررسی کنید." }, { status: 409 });
+        }
+        const review = { ...input, accountRef: id, updatedAt: new Date().toISOString() };
+        await accounts.saveReview(review);
+        return json({ review });
+      }
+      const reviews = new Map((await accounts.listReviews(id)).map((item) => [item.caseVersion, item]));
+      return json({ cases: await Promise.all(cases.map(async (item) => {
+        const version = await caseVersion(item, byId);
+        return { ...item, caseVersion: version, review: reviews.get(version) ?? null };
+      })) });
     }
     return null;
   };

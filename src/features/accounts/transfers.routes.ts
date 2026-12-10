@@ -19,6 +19,9 @@ function isCandidate(out: Transaction, incoming: Transaction, accounts: Account[
 
 export function createTransferRoutes(accounts: AccountStorage, transactions: TransactionStorage) {
   return async function transferRoutes(request: Request, path: string): Promise<Response | null> {
+    if (path === "/api/transfers" && request.method === "GET" && transactions.listTransferLinks) {
+      return json({ links: await transactions.listTransferLinks() });
+    }
     if (path === "/api/transfers" && request.method === "POST" && transactions.createTransfer) {
       const input = await parseJson(request, createTransferSchema);
       await Promise.all([requireActiveAccount(accounts, input.fromAccountRef), requireActiveAccount(accounts, input.toAccountRef)]);

@@ -1,10 +1,16 @@
-import type { Account, AccountSnapshot } from "../../../shared/contracts/accounts";
+import type { Account, AccountSnapshot, ReconciliationReview } from "../../../shared/contracts/accounts";
 import type { AccountStorage } from "./accounts.storage";
 
 export function createMemoryAccountStorage(): AccountStorage {
   const accounts = new Map<string, Account>();
   const snapshots = new Map<string, AccountSnapshot>();
+  const reviews = new Map<string, ReconciliationReview>();
   return {
+    listReviews: async (accountRef) => [...reviews.values()].filter((item) => item.accountRef === accountRef),
+    saveReview: async (review) => {
+      if (!accounts.has(review.accountRef)) throw new Error("Missing reconciliation account");
+      reviews.set(JSON.stringify([review.accountRef, review.fromSnapshotId, review.toSnapshotId]), review);
+    },
     list: async () => [...accounts.values()],
     listSnapshots: async () => [...snapshots.values()],
     create: async (account, opening) => {

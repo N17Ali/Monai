@@ -72,3 +72,14 @@ export type ReconciliationCase = {
   transactionIds: string[];
   confidence: "known" | "uncertain";
 };
+
+export const reconciliationReviewSchema = z.object({
+  fromSnapshotId: z.string().min(1).max(100),
+  toSnapshotId: z.string().min(1).max(100),
+  caseVersion: z.string().regex(/^[0-9a-f]{64}$/),
+  status: z.enum(["open", "deferred", "resolved"]),
+  note: z.string().trim().min(1).max(300),
+});
+
+export type ReconciliationReview = z.infer<typeof reconciliationReviewSchema> & { accountRef: string; updatedAt: string };
+export type ReviewedReconciliationCase = ReconciliationCase & { caseVersion: string; review: ReconciliationReview | null };

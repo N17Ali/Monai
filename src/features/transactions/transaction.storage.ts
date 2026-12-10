@@ -74,6 +74,7 @@ export interface TransactionStorage {
   listTransferLinks?(): Promise<TransferLink[]>;
   matchTransfer?(link: TransferLink): Promise<boolean>;
   unlinkTransfer?(id: string): Promise<boolean>;
+  attachTransferSms?(draftId: string, legId: string, accountRef: string): Promise<boolean>;
   createDraft(draft: NewTransactionDraft): Promise<DraftWriteResult>;
   createVerified(transaction: NewVerifiedTransaction): Promise<void>;
   listDrafts(): Promise<Transaction[]>;

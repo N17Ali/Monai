@@ -13,6 +13,8 @@ export const transactions = sqliteTable(
     accountRef: text("account_ref"),
     amountRial: integer("amount_rial").notNull(),
     balanceAfterRial: integer("balance_after_rial"),
+    matchedTransferTxId: text("matched_transfer_tx_id"),
+    smsObservedAt: text("sms_observed_at"),
     occurredAt: text("occurred_at").notNull(),
     sourceDateText: text("source_date_text"),
     dateWasInferred: integer("date_was_inferred", { mode: "boolean" }).notNull().default(false),
@@ -75,6 +77,19 @@ export const transferLinks = sqliteTable("transfer_links", {
   uniqueIndex("idx_transfer_out").on(table.userId, table.outTxId),
   uniqueIndex("idx_transfer_in").on(table.userId, table.inTxId),
   uniqueIndex("idx_transfer_fee").on(table.userId, table.feeTxId),
+]);
+
+export const reconciliationReviews = sqliteTable("reconciliation_reviews", {
+  userId: text("user_id").notNull(),
+  accountRef: text("account_ref").notNull(),
+  fromSnapshotId: text("from_snapshot_id").notNull(),
+  toSnapshotId: text("to_snapshot_id").notNull(),
+  caseVersion: text("case_version").notNull(),
+  status: text("status", { enum: ["open", "deferred", "resolved"] }).notNull(),
+  note: text("note").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.accountRef, table.fromSnapshotId, table.toSnapshotId] }),
 ]);
 
 export const chatMessages = sqliteTable(

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import type { AccountBalance, ReconciliationCase } from "@shared/contracts/accounts";
+import type { AccountBalance, ReviewedReconciliationCase, ReconciliationReview } from "@shared/contracts/accounts";
 import { formatJalaliDateTime } from "@shared/parsing/jalali";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { formatToman } from "@/lib/utils";
 import { api } from "@/shared/api/client";
 import { transactionKeys } from "@/features/transactions/api";
 import { accountsQuery } from "./api";
+import { TransferManagement } from "./transfer-management";
 
 const typeLabels = { bank: "بانکی", cash: "وجه نقد", other: "سایر" };
 const confidenceLabels = { known: "قابل محاسبه", uncertain: "نیازمند بررسی", unknown: "نامشخص" };
@@ -99,7 +100,7 @@ function AccountForm({ account, onDone }: { account?: AccountBalance; onDone: ()
 function AccountDetails({ account }: { account: AccountBalance }) {
   const cache = useQueryClient();
   const key = ["accounts", account.id, "reconciliation"];
-  const cases = useQuery({ queryKey: key, queryFn: () => api<{ cases: ReconciliationCase[] }>(`/api/accounts/${account.id}/reconciliation`) });
+  const cases = useQuery({ queryKey: key, queryFn: () => api<{ cases: ReviewedReconciliationCase[] }>(`/api/accounts/${account.id}/reconciliation`) });
   const snapshot = useMutation({
     mutationFn: (body: object) => api(`/api/accounts/${account.id}/snapshots`, { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => cache.invalidateQueries({ queryKey: accountsQuery.queryKey }),
@@ -120,6 +121,7 @@ function AccountDetails({ account }: { account: AccountBalance }) {
     {cases.data?.cases.map((item) => <div className="rounded-lg border border-border p-3" key={item.toSnapshotId}>
       <p>{formatJalaliDateTime(item.from)} تا {formatJalaliDateTime(item.to)}</p>
       <p>اختلاف {money(item.deltaRial)} · {item.transactionIds.length.toLocaleString("fa-IR")} تراکنش {item.confidence === "uncertain" && "· نیازمند بررسی"}</p>
+      <ReviewForm accountId={account.id} item={item} key={item.caseVersion} />
     </div>)}
     <form className="grid gap-2" onSubmit={record}>
       <h4 className="font-semibold">ثبت مانده یا اصلاح مستند</h4>
@@ -131,6 +133,34 @@ function AccountDetails({ account }: { account: AccountBalance }) {
       <Button disabled={snapshot.isPending} type="submit" variant="outline">ثبت مانده</Button>
     </form>
   </div>;
+}
+
+const reviewLabels = { open: "در انتظار بررسی", deferred: "موکول‌شده", resolved: "رسیدگی‌شده" };
+
+function ReviewForm({ accountId, item }: { accountId: string; item: ReviewedReconciliationCase }) {
+  const cache = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (entry: Pick<ReconciliationReview, "status" | "note">) => api(`/api/accounts/${accountId}/reconciliation`, {
+      method: "PATCH", body: JSON.stringify({
+        ...entry, fromSnapshotId: item.fromSnapshotId, toSnapshotId: item.toSnapshotId, caseVersion: item.caseVersion,
+      }),
+    }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["accounts", accountId, "reconciliation"] }),
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    mutation.mutate({ status: form.get("status") as ReconciliationReview["status"], note: String(form.get("note")) });
+  }
+  return <form className="mt-2 grid gap-2" onSubmit={submit}>
+    <p>وضعیت فعلی · {reviewLabels[item.review?.status ?? "open"]}</p>
+    <label>وضعیت رسیدگی <select className={controlClass} defaultValue={item.review?.status ?? "open"} name="status">
+      {Object.entries(reviewLabels).map(([status, title]) => <option key={status} value={status}>{title}</option>)}
+    </select></label>
+    <label>یادداشت رسیدگی <Input defaultValue={item.review?.note} maxLength={300} name="note" required /></label>
+    {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+    <Button disabled={mutation.isPending} size="sm" type="submit" variant="outline">ذخیرهٔ وضعیت</Button>
+  </form>;
 }
 
 export function AccountsView() {
@@ -156,6 +186,7 @@ export function AccountsView() {
     {data && <div className="space-y-3">
       <p><strong>مجموع ماندهٔ قطعی</strong> {money(data.totalRial)}</p>
       <TransferForm accounts={data.accounts} />
+      {data.accounts.length > 1 && <TransferManagement accounts={data.accounts} />}
       {data.unassignedTransactionCount > 0 && <p>نیازمند تعیین حساب · {data.unassignedTransactionCount.toLocaleString("fa-IR")} تراکنش</p>}
       {data.accounts.map((account) => <article className="rounded-lg border border-border p-3" key={account.id}>
         <h3 className="font-semibold">{account.name} · {typeLabels[account.type]} {account.status === "archived" && "· بایگانی‌شده"}</h3>

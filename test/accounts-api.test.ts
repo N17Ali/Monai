@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Account, AccountProjection, TransferLink } from "../shared/contracts/accounts";
+import type { Account, AccountProjection, ReviewedReconciliationCase, TransferLink } from "../shared/contracts/accounts";
 import { createApp } from "../src/app";
 import { createMemoryStorage } from "../src/infrastructure/storage.memory";
 
@@ -68,5 +68,61 @@ describe("accounts and transfers HTTP", () => {
       accountRef: from, kind: "transfer_out", occurredAt, amountToman: 100_000, note: "",
     })).status).toBe(200);
     expect(await storage.transactions.listTransferLinks?.()).toEqual([]);
+  });
+
+  it("uses a matched SMS as balance evidence without recording a second ledger movement", async () => {
+    const { send, storage } = setup("transfer-evidence");
+    const from = (await (await send("/accounts", "POST", accountInput)).json() as { account: Account }).account.id;
+    const to = (await (await send("/accounts", "POST", { ...accountInput, name: "Savings" })).json() as { account: Account }).account.id;
+    const transfer = await send("/transfers", "POST", { fromAccountRef: from, toAccountRef: to, occurredAt, amountRial: 500_000 });
+    const { link } = await transfer.json() as { link: TransferLink };
+    const observed = "2026-01-02T09:59:30.000Z";
+    const draft = {
+      id: "bank-sms", source: "clipboard", kind: "expense", amountRial: 500_000,
+      occurredAt: observed, sourceDateText: "1404/10/12", dateWasInferred: false,
+      bankId: "blu", accountId: "1234", balanceAfterRial: 9_700_000,
+      originalMessage: "bank message", fingerprint: "bank-sms-unique", extractionMeta: "{}",
+    } as const;
+    await storage.transactions.createDraft(draft);
+    await storage.transactions.createDraft({ ...draft, id: "another-sms", fingerprint: "other-sms" });
+    const path = `/enrichment/${draft.id}/transfer-match`;
+    const candidates = await send(`${path}?accountRef=${from}`);
+    expect(await candidates.json()).toMatchObject({ candidates: [{ id: link.outTxId }] });
+    const wrongAccount = await send(path, "POST", { accountRef: to, legId: link.outTxId });
+    expect(wrongAccount.status).toBe(409);
+    const attachments = await Promise.all([
+      send(path, "POST", { accountRef: from, legId: link.outTxId }),
+      send("/enrichment/another-sms/transfer-match", "POST", { accountRef: from, legId: link.outTxId }),
+    ]);
+    expect(attachments.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect((await storage.transactions.listVerified()).map((item) => item.id).sort()).toEqual([link.inTxId, link.outTxId].sort());
+    const projection = await (await send("/accounts?history")).json() as AccountProjection;
+    expect(projection.accounts.find((account) => account.id === from)).toMatchObject({
+      balanceRial: 9_700_000, reportedBalanceRial: 9_700_000, asOf: observed, confidence: "known",
+    });
+    expect(projection.totalRial).toBe(20_200_000);
+    expect(projection.history?.at(-1)?.totalRial).toBe(projection.totalRial);
+    expect(await (await send(`/accounts/${from}/reconciliation`)).json()).toMatchObject({
+      cases: [{ expectedRial: 9_500_000, deltaRial: 200_000, confidence: "known" }],
+    });
+    expect(await storage.transactions.createDraft({ ...draft, id: "duplicate" })).toEqual({ status: "duplicate" });
+    await send(`/transactions/${link.outTxId}`, "PATCH", { accountRef: from, kind: "transfer_out", occurredAt, amountToman: 10, note: "" });
+    expect(await storage.transactions.listDrafts()).toHaveLength(2);
+    expect((await storage.transactions.listVerified()).find((item) => item.id === link.outTxId)?.balanceAfterRial).toBeNull();
+  });
+
+  it("persists reconciliation review and requires a fresh version after ledger changes", async () => {
+    const { send } = setup("reconciliation-review");
+    const { account } = await (await send("/accounts", "POST", accountInput)).json() as { account: Account };
+    const path = `/accounts/${account.id}/reconciliation`;
+    await send(`/accounts/${account.id}/snapshots`, "POST", { observedAt: occurredAt, balanceRial: 8_000_000, source: "manual", note: "Bank statement" });
+    const list = async () => (await (await send(path)).json() as { cases: ReviewedReconciliationCase[] }).cases;
+    const [item] = await list();
+    const review = { fromSnapshotId: item.fromSnapshotId, toSnapshotId: item.toSnapshotId, caseVersion: item.caseVersion, status: "deferred", note: "Waiting for statement" };
+    expect((await send(path, "PATCH", review)).status).toBe(200);
+    expect((await list())[0].review).toMatchObject({ status: "deferred", note: "Waiting for statement" });
+    await send("/transactions/manual", "POST", { accountRef: account.id, kind: "expense", amountToman: 100_000, occurredAt: "2026-01-02T09:00:00.000Z", note: "" });
+    expect((await list())[0]).toMatchObject({ deltaRial: -1_000_000, review: null });
+    expect((await send(path, "PATCH", { ...review, status: "resolved" })).status).toBe(409);
   });
 });
