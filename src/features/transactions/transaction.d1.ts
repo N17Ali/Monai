@@ -1,7 +1,7 @@
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import type { Database } from "../../infrastructure/db/client";
-import { transactions, type TransactionRow } from "../../infrastructure/db/schema";
+import { transactions, transferLinks, type TransactionRow } from "../../infrastructure/db/schema";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
 function toTransaction(row: TransactionRow): Transaction {
@@ -16,6 +16,7 @@ function toTransaction(row: TransactionRow): Transaction {
     dateWasInferred: row.dateWasInferred,
     bankId: row.bankId,
     accountId: row.accountId,
+    ...(row.accountRef != null ? { accountRef: row.accountRef } : {}),
     balanceAfterRial: row.balanceAfterRial,
     bankDescription: row.bankDescription,
     userNote: row.userNote,
@@ -32,7 +33,30 @@ function isUniqueViolation(error: unknown) {
 // D1 adapter behind the transaction persistence seam. Identity is closed over
 // here, so no route or domain module needs the user id or a Drizzle handle.
 export function createD1TransactionStorage(db: Database, userId: string): TransactionStorage {
+  const insertVerified = (transaction: NewVerifiedTransaction) => db.insert(transactions).values({
+    ...transaction,
+    userId,
+    status: "verified",
+  });
+  const ownedTransfer = (id: string) => and(eq(transferLinks.userId, userId), eq(transferLinks.id, id));
+
   return {
+    createTransfer: async (link, [out, incoming, ...fees]) => {
+      await db.batch([insertVerified(out), insertVerified(incoming), ...fees.map(insertVerified), db.insert(transferLinks).values({ ...link, userId })]);
+    },
+    listTransferLinks: async () => (await db.select().from(transferLinks).where(eq(transferLinks.userId, userId)))
+      .map(({ userId: _userId, ...link }) => link),
+    matchTransfer: async (link) => {
+      try {
+        const rows = await db.insert(transferLinks).values({ ...link, userId }).onConflictDoNothing().returning({ id: transferLinks.id });
+        return rows.length > 0;
+      } catch (error) {
+        const cause = error instanceof Error ? error.cause : error;
+        if (String(cause).includes("invalid transfer link")) return false;
+        throw error;
+      }
+    },
+    unlinkTransfer: async (id) => (await db.delete(transferLinks).where(ownedTransfer(id)).returning({ id: transferLinks.id })).length > 0,
     createDraft: async (draft) => {
       try {
         await db.insert(transactions).values({
@@ -59,28 +83,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         throw error;
       }
     },
-    createVerified: async (transaction: NewVerifiedTransaction) => {
-      await db.insert(transactions).values({
-        id: transaction.id,
-        userId,
-        source: transaction.source,
-        status: "verified",
-        kind: transaction.kind,
-        amountRial: transaction.amountRial,
-        occurredAt: transaction.occurredAt,
-        sourceDateText: transaction.sourceDateText ?? null,
-        dateWasInferred: transaction.dateWasInferred ?? false,
-        bankId: transaction.bankId ?? null,
-        accountId: transaction.accountId ?? null,
-        balanceAfterRial: transaction.balanceAfterRial ?? null,
-        bankDescription: transaction.bankDescription ?? null,
-        userNote: transaction.userNote,
-        categoryId: transaction.categoryId ?? null,
-        originalMessage: transaction.originalMessage ?? null,
-        createdAt: transaction.createdAt,
-        verifiedAt: transaction.verifiedAt,
-      });
-    },
+    createVerified: async (transaction) => { await insertVerified(transaction); },
     listDrafts: async () =>
       (await db
         .select()
@@ -112,6 +115,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         verifiedAt: new Date().toISOString(),
       };
       if (correction.occurredAt != null) update.occurredAt = correction.occurredAt;
+      if (correction.accountRef !== undefined) update.accountRef = correction.accountRef;
       const rows = await db
         .update(transactions)
         .set(update)
@@ -130,7 +134,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
     updateVerified: async (id, correction) => {
       const rows = await db
         .update(transactions)
-        .set({ kind: correction.kind, amountRial: correction.amountRial, userNote: correction.userNote, occurredAt: correction.occurredAt })
+        .set({ ...correction })
         .where(and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified")))
         .returning({ id: transactions.id });
       return rows.length > 0;

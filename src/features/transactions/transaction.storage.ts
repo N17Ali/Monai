@@ -1,4 +1,5 @@
 import type { Transaction, TransactionKind } from "../../../shared/contracts/transaction";
+import type { TransferLink } from "../../../shared/contracts/accounts";
 
 // A new imported draft, after deterministic parsing. The caller supplies the
 // `fingerprint`; the adapter's contract is that a draft whose fingerprint is
@@ -34,6 +35,7 @@ export type NewVerifiedTransaction = {
   dateWasInferred?: boolean;
   bankId?: string | null;
   accountId?: string | null;
+  accountRef?: string | null;
   balanceAfterRial?: number | null;
   bankDescription?: string | null;
   categoryId?: string | null;
@@ -43,6 +45,7 @@ export type NewVerifiedTransaction = {
 // User corrections applied when a draft is verified. `occurredAt` is present
 // only when the user corrected the extracted date.
 export type TransactionCorrection = {
+  accountRef?: string | null;
   kind: TransactionKind;
   amountRial: number;
   userNote: string | null;
@@ -50,6 +53,7 @@ export type TransactionCorrection = {
 };
 
 export type VerifiedTransactionUpdate = {
+  accountRef?: string | null;
   kind: TransactionKind;
   amountRial: number;
   userNote: string | null;
@@ -66,6 +70,10 @@ export type DraftWriteResult = { status: "created"; id: string } | { status: "du
 // `listVerifiedPage` returns rows ordered `occurredAt DESC, id DESC` strictly
 // after the keyset cursor. `toTransaction` mapping stays behind the adapter.
 export interface TransactionStorage {
+  createTransfer?(link: TransferLink, legs: [NewVerifiedTransaction, NewVerifiedTransaction, ...NewVerifiedTransaction[]]): Promise<void>;
+  listTransferLinks?(): Promise<TransferLink[]>;
+  matchTransfer?(link: TransferLink): Promise<boolean>;
+  unlinkTransfer?(id: string): Promise<boolean>;
   createDraft(draft: NewTransactionDraft): Promise<DraftWriteResult>;
   createVerified(transaction: NewVerifiedTransaction): Promise<void>;
   listDrafts(): Promise<Transaction[]>;

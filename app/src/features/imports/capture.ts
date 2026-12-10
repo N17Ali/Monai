@@ -5,6 +5,7 @@ import { importResponseSchema } from "@shared/contracts/api";
 import type { ManualTransactionInput } from "@shared/contracts/transaction";
 import { enrichmentKeys } from "@/features/enrichment/api";
 import { transactionKeys } from "@/features/transactions/api";
+import { accountsQuery } from "@/features/accounts/api";
 import { api } from "@/shared/api/client";
 
 export type CaptureStep = "choose" | "clipboard" | "manual";
@@ -57,7 +58,7 @@ export function useManualTransaction() {
   return useMutation({
     mutationFn: (values: ManualTransactionInput) => api("/api/transactions/manual", { method: "POST", body: JSON.stringify(values) }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey })]);
       toast.success("تراکنش ثبت شد");
     },
     onError: () => toast.error("ثبت تراکنش انجام نشد"),

@@ -1,3 +1,4 @@
+import type { TransferLink } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
@@ -19,13 +20,60 @@ function compareVerified(a: Transaction, b: Transaction) {
 // gate on verify/reject, or the keyset page ordering.
 export function createMemoryTransactionStorage(_userId: string, seed: Transaction[] = []): TransactionStorage {
   const records = new Map<string, Record>();
+  const links = new Map<string, TransferLink>();
   const fingerprintIndex = new Map<string, string>();
 
   for (const transaction of seed) records.set(transaction.id, toRecord(transaction, transaction.occurredAt));
 
   const verified = () => [...records.values()].filter((record) => record.transaction.status === "verified").map((record) => record.transaction).sort(compareVerified);
 
+  const createVerified = (input: NewVerifiedTransaction) => {
+      const transaction: Transaction = {
+        id: input.id,
+        source: input.source,
+        status: "verified",
+        kind: input.kind,
+        amountRial: input.amountRial,
+        occurredAt: input.occurredAt,
+        sourceDateText: input.sourceDateText ?? null,
+        dateWasInferred: input.dateWasInferred ?? false,
+        bankId: input.bankId ?? null,
+        accountId: input.accountId ?? null,
+        ...(input.accountRef != null ? { accountRef: input.accountRef } : {}),
+        balanceAfterRial: input.balanceAfterRial ?? null,
+        bankDescription: input.bankDescription ?? null,
+        userNote: input.userNote,
+        categoryId: input.categoryId ?? null,
+        originalMessage: input.originalMessage ?? null,
+      };
+      records.set(input.id, toRecord(transaction, input.createdAt));
+  };
+
+  function unlinkForTransaction(id: string) {
+    for (const [linkId, link] of links) {
+      if ([link.inTxId, link.outTxId, link.feeTxId].includes(id)) links.delete(linkId);
+    }
+  }
+
   return {
+    createTransfer: async (link, legs) => {
+      if (legs.some((leg) => records.has(leg.id))) throw new Error("Duplicate transfer transaction id");
+      for (const leg of legs) createVerified(leg);
+      links.set(link.id, link);
+    },
+    listTransferLinks: async () => [...links.values()],
+    matchTransfer: async (link) => {
+      if ([...links.values()].some((item) => item.outTxId === link.outTxId || item.inTxId === link.inTxId)) return false;
+      const out = records.get(link.outTxId)?.transaction;
+      const incoming = records.get(link.inTxId)?.transaction;
+      if (!out || !incoming || out.status !== "verified" || incoming.status !== "verified" ||
+        (out.kind !== "transfer_out" && out.kind !== "cash_withdrawal") || incoming.kind !== "transfer_in" ||
+        !out.accountRef || !incoming.accountRef || out.accountRef === incoming.accountRef ||
+        out.amountRial <= 0 || out.amountRial !== incoming.amountRial) return false;
+      links.set(link.id, link);
+      return true;
+    },
+    unlinkTransfer: async (id) => links.delete(id),
     createDraft: async (draft) => {
       if (fingerprintIndex.has(draft.fingerprint)) return { status: "duplicate" };
       const transaction: Transaction = {
@@ -49,26 +97,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       fingerprintIndex.set(draft.fingerprint, draft.id);
       return { status: "created", id: draft.id };
     },
-    createVerified: async (input: NewVerifiedTransaction) => {
-      const transaction: Transaction = {
-        id: input.id,
-        source: input.source,
-        status: "verified",
-        kind: input.kind,
-        amountRial: input.amountRial,
-        occurredAt: input.occurredAt,
-        sourceDateText: input.sourceDateText ?? null,
-        dateWasInferred: input.dateWasInferred ?? false,
-        bankId: input.bankId ?? null,
-        accountId: input.accountId ?? null,
-        balanceAfterRial: input.balanceAfterRial ?? null,
-        bankDescription: input.bankDescription ?? null,
-        userNote: input.userNote,
-        categoryId: input.categoryId ?? null,
-        originalMessage: input.originalMessage ?? null,
-      };
-      records.set(input.id, toRecord(transaction, input.createdAt));
-    },
+    createVerified: async (input) => createVerified(input),
     listDrafts: async () =>
       [...records.values()]
         .filter((record) => record.transaction.status === "needs_review")
@@ -89,6 +118,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         amountRial: correction.amountRial,
         userNote: correction.userNote,
         occurredAt: correction.occurredAt ?? record.transaction.occurredAt,
+        ...(correction.accountRef !== undefined ? { accountRef: correction.accountRef } : {}),
         status: "verified",
       };
       return true;
@@ -102,13 +132,18 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
     updateVerified: async (id, correction) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;
-      record.transaction = { ...record.transaction, ...correction };
+      const current = record.transaction;
+      const updated = { ...current, ...correction };
+      if (current.kind !== updated.kind || current.amountRial !== updated.amountRial ||
+          current.accountRef !== updated.accountRef || current.occurredAt !== updated.occurredAt) unlinkForTransaction(id);
+      record.transaction = updated;
       return true;
     },
     deleteVerified: async (id) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;
       records.delete(id);
+      unlinkForTransaction(id);
       if (record.fingerprint != null && fingerprintIndex.get(record.fingerprint) === id) fingerprintIndex.delete(record.fingerprint);
       return true;
     },

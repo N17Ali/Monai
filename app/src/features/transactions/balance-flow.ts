@@ -21,8 +21,12 @@ export function buildBalanceFlow(transactions: Transaction[]): BalanceFlowPoint[
   // The day-closing fold lives in shared/parsing/balance.ts (balanceByDay), the
   // same fold the chat balance summary reads, so the chart's final point and the
   // model's total can never disagree.
+  return balanceFlowPoints(balanceTimeline(withLegacyBalances(transactions)));
+}
+
+export function balanceFlowPoints(timeline: Array<{ date: string; totalRial: number }>): BalanceFlowPoint[] {
   let previousTotal: number | null = null;
-  return balanceTimeline(withLegacyBalances(transactions)).map((point) => {
+  return timeline.map((point) => {
     const netRial = previousTotal == null ? 0 : point.totalRial - previousTotal;
     previousTotal = point.totalRial;
     return { date: point.date, label: dayLabel(point.date), netRial, cumulativeRial: point.totalRial };
@@ -36,6 +40,7 @@ export function monthlyTotals(transactions: Transaction[], now = new Date()) {
   for (const item of transactions) {
     const parts = tehranJalaliDay(item.occurredAt);
     if (parts.jy !== nowParts.jy || parts.jm !== nowParts.jm) continue;
+    if (item.kind === "transfer_in") continue;
     const direction = transactionDirection(item.kind);
     if (direction === "in") incomeRial += item.amountRial;
     else if (direction === "out") expenseRial += item.amountRial;
