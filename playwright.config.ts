@@ -13,7 +13,7 @@ export default defineConfig({
     baseURL,
     trace: "on-first-retry",
   },
-  webServer: {
+  webServer: process.env.MONAI_E2E_EXTERNAL_SERVER === "true" ? undefined : {
     command: `bun run dev -- --port ${port}`,
     env: { IOS_SHORTCUT_CAPTURE: "true" },
     url: `${baseURL}/api/health`,
