@@ -21,6 +21,11 @@ export const categoryRuleInput = suggestionInput.extend({
   categoryId: categoryIdSchema,
 }).strict();
 export const categoryBulkTokenInput = z.object({ token: z.uuid() }).strict();
+export const categoryFavoritesPatch = z.object({ favorite: z.boolean() }).strict();
+export const categoryPreferencesSchema = z.object({
+  favorites: z.array(categoryIdSchema),
+  recent: z.array(categoryIdSchema),
+});
 export const categoryBulkPreviewSchema = z.object({
   token: z.uuid().nullable(),
   count: z.number().int().nonnegative(),

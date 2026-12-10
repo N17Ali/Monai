@@ -5,6 +5,8 @@ export type StoredCategory = Category & { normalizedName: string };
 export type StoredCategoryRule = CategoryRule & { signature: string };
 
 export interface CategoryStorage {
+  listFavorites(): Promise<string[]>;
+  setFavorite(id: string, favorite: boolean): Promise<boolean>;
   list(): Promise<StoredCategory[]>;
   create(category: StoredCategory): Promise<boolean>;
   update(previous: StoredCategory, category: StoredCategory): Promise<boolean>;

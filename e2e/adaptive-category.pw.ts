@@ -20,6 +20,16 @@ test("saves a category through the manual form and reads it after reload", async
   await dialog.getByLabel("مبلغ به تومان").fill("45000");
   await dialog.getByLabel("توضیح").fill(note);
   await dialog.getByLabel("دسته تراکنش").selectOption("default-food");
+  const favorite = dialog.getByRole("button", { name: "دستهٔ محبوب" });
+  try {
+    await favorite.click();
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.locator('optgroup[label="محبوب"] option[value="default-food"]')).toHaveCount(1);
+    await favorite.click();
+    await expect(favorite).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    await page.request.patch("/api/categories/default-food/favorite", { data: { favorite: false } });
+  }
   const saved = page.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/api/transactions/manual"));
   await dialog.getByRole("button", { name: "ثبت تراکنش", exact: true }).click();
@@ -32,6 +42,8 @@ test("saves a category through the manual form and reads it after reload", async
     categoryId: "default-food",
     categorySource: "manual",
   });
+  const preferences = await (await page.request.get("/api/categories/preferences")).json();
+  expect(preferences.recent).toContain("default-food");
 });
 
 test("requires explicit confirmation to apply a preview and allows undo", async ({ page, addedTransactions }) => {

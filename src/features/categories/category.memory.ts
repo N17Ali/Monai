@@ -4,9 +4,18 @@ import type { CategoryStorage, StoredCategory, StoredCategoryRule } from "./cate
 export function createMemoryCategoryStorage(userId: string): CategoryStorage {
   const categories = new Map(defaults.map((category) => [category.id, category]));
   const rules = new Map<string, StoredCategoryRule>();
+  const favorites = new Set<string>();
   const isDuplicate = (candidate: StoredCategory) => [...categories.values()].some((item) =>
     item.id !== candidate.id && item.type === candidate.type && item.parentId === candidate.parentId && item.normalizedName === candidate.normalizedName);
   return {
+    listFavorites: async () => [...favorites].filter((id) => !categories.get(id)?.archived),
+    setFavorite: async (id, favorite) => {
+      const category = categories.get(id);
+      if (!category || (favorite && category.archived)) return false;
+      if (favorite) favorites.add(id);
+      else favorites.delete(id);
+      return true;
+    },
     list: async () => [...categories.values()],
     create: async (category) => {
       if (categories.has(category.id) || isDuplicate(category)) return false;

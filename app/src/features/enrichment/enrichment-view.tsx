@@ -19,6 +19,7 @@ import { enrichmentKeys, enrichmentQuery, verifyDraft } from "./api";
 import { IosGroupReview } from "./ios-group-review";
 
 import { categoryTypeFor } from "@shared/contracts/category";
+import { categoryPreferencesQuery } from "@/features/categories/api";
 import { CategoryPicker } from "@/features/categories/category-picker";
 
 const kinds = ["expense", "income", "transfer_out", "transfer_in"] as const;
@@ -41,7 +42,7 @@ function jalaliPartsFromIso(iso: string) {
 function DraftForm({ draft, position, total, onAdvance }: { draft: Transaction; position: number; total: number; onAdvance: () => void }) {
   const queryClient = useQueryClient();
   const form = useForm<EnrichmentUpdateInput>({ resolver: zodResolver(enrichmentUpdateSchema), defaultValues: draftDefaults(draft) });
-  const mutation = useMutation({ mutationFn: (values: EnrichmentUpdateInput) => verifyDraft(draft.id, values), onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: enrichmentKeys.all }), queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey })]); toast.success("تراکنش تأیید شد"); onAdvance(); }, onError: () => toast.error("تأیید تراکنش انجام نشد. اطلاعاتت حفظ شد.") });
+  const mutation = useMutation({ mutationFn: (values: EnrichmentUpdateInput) => verifyDraft(draft.id, values), onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: enrichmentKeys.all }), queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }), queryClient.invalidateQueries({ queryKey: categoryPreferencesQuery.queryKey })]); toast.success("تراکنش تأیید شد"); onAdvance(); }, onError: () => toast.error("تأیید تراکنش انجام نشد. اطلاعاتت حفظ شد.") });
   const reject = useMutation({ mutationFn: () => api(`/api/enrichment/${draft.id}`, { method: "DELETE" }), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: enrichmentKeys.all }); toast.success("پیش‌نویس نادیده گرفته شد"); onAdvance(); }, onError: () => toast.error("نادیده گرفتن پیش‌نویس انجام نشد") });
   const errors = form.formState.errors;
   const errorText = (name: keyof EnrichmentUpdateInput) => errors[name]?.message;

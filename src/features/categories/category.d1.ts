@@ -8,6 +8,15 @@ const ruleColumns = "id,category_id AS categoryId,kind,signature,enabled";
 export function createD1CategoryStorage(db: Database, userId: string): CategoryStorage {
   const stmt = (sql: string, ...params: (string | number | null)[]) => db.$client.prepare(sql).bind(userId, ...params);
   return {
+    listFavorites: async () => {
+      const { results } = await stmt("SELECT id FROM categories WHERE user_id=?1 AND favorite=1 AND archived=0 ORDER BY name,id")
+        .all<{ id: string }>();
+      return results.map(({ id }) => id);
+    },
+    setFavorite: async (id, favorite) => {
+      const result = await stmt("UPDATE categories SET favorite=?3 WHERE user_id=?1 AND id=?2 AND (archived=0 OR ?3=0)", id, Number(favorite)).run();
+      return result.meta.changes === 1;
+    },
     list: async () => {
       // Only seed missing IDs. Renamed or archived seeded categories persist.
       const ids = await stmt("SELECT id FROM categories WHERE user_id = ?1").all<{ id: string }>();

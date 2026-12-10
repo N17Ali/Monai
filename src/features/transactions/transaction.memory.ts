@@ -203,6 +203,19 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((record) => record.transaction),
     listVerified: async () => verified(),
+    listRecentCategoryIds: async (categoryIds, limit) => {
+      const activeIds = new Set(categoryIds);
+      const lastUsed = new Map<string, string>();
+      for (const transaction of verified()) {
+        const { categoryId, categoryAssignedAt, occurredAt } = transaction;
+        if (!categoryId || !activeIds.has(categoryId)) continue;
+        const appliedAt = categoryAssignedAt ?? occurredAt;
+        if (appliedAt > (lastUsed.get(categoryId) ?? "")) lastUsed.set(categoryId, appliedAt);
+      }
+      return [...lastUsed.entries()]
+        .sort(([idA, atA], [idB, atB]) => atB.localeCompare(atA) || idA.localeCompare(idB))
+        .slice(0, limit).map(([id]) => id);
+    },
     listVerifiedPage: async ({ limit, after }) => {
       const isAfter = (transaction: Transaction) =>
         !after || transaction.occurredAt < after.occurredAt || (transaction.occurredAt === after.occurredAt && transaction.id < after.id);
