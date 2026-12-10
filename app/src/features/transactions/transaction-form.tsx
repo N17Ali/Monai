@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { kindLabels, type EditableTransactionKind } from "@shared/contracts/transaction";
+import { categoryTypeFor } from "@shared/contracts/category";
 import { jalaliToIso, nowJalaliTehran } from "@shared/parsing/jalali";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,7 +100,12 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
     <Controller name="kind" control={form.control} render={({ field }) => <fieldset>
       <legend className="mb-2 text-sm font-medium">نوع تراکنش</legend>
       <div className="grid grid-cols-2 gap-2">
-        {kinds.map((kind) => <button aria-pressed={field.value === kind} className={`min-h-12 rounded-lg border ${field.value === kind ? "border-primary bg-primary-soft text-primary" : "border-border"}`} key={kind} type="button" onClick={() => field.onChange(kind)}>{field.value === kind ? "✓ " : ""}{kindLabels[kind]}</button>)}
+        {kinds.map((kind) => <button aria-pressed={field.value === kind} className={`min-h-12 rounded-lg border ${field.value === kind ? "border-primary bg-primary-soft text-primary" : "border-border"}`} key={kind} type="button" onClick={() => {
+          if (categoryTypeFor(field.value) !== categoryTypeFor(kind) && form.getValues("categoryId")) {
+            form.setValue("categoryId", null, { shouldDirty: true });
+          }
+          field.onChange(kind);
+        }}>{field.value === kind ? "✓ " : ""}{kindLabels[kind]}</button>)}
       </div>
     </fieldset>} />
     <Controller name="amountToman" control={form.control} render={({ field }) => <label className="block text-sm font-medium">مبلغ به تومان

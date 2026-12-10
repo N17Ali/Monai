@@ -19,7 +19,7 @@ export function CategoryPicker({ kind, note, value, onChange }: {
   const type = categoryTypeFor(kind);
   const trimmedNote = note.trim();
   useEffect(() => {
-    if (!type || value || !/^[\p{L}\p{M}\s\u200c]{2,60}$/u.test(trimmedNote) || /(رمز|یک بار مصرف|یکبار مصرف|otp|password)/i.test(trimmedNote)) return;
+    if (!data?.enabled || !type || value || !/^[\p{L}\p{M}\s\u200c]{2,60}$/u.test(trimmedNote) || /(رمز|یک بار مصرف|یکبار مصرف|otp|password)/i.test(trimmedNote)) return;
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       void api<{ suggestions: CategorySuggestion[]; conflict?: boolean }>("/api/categories/suggest", {
@@ -31,19 +31,20 @@ export function CategoryPicker({ kind, note, value, onChange }: {
       }).catch(() => undefined);
     }, 350);
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [kind, trimmedNote, type, value]);
+  }, [data?.enabled, kind, trimmedNote, type, value]);
 
-  if (!type || !data) return null;
+  if (!type || !data?.enabled) return null;
   const byId = new Map(data.categories.map((item) => [item.id, item]));
   const chosen = value ? byId.get(value) : undefined;
-  const options = data.categories.filter((item) => item.type === type && !item.archived && (item.id === value || item.name.includes(search.trim())));
+  const selectable = data.categories.filter((item) => item.type === type && !item.archived);
+  const options = selectable.filter((item) => item.id === value || item.name.includes(search.trim()));
   const eligibleHint = !value && hint?.note === trimmedNote && hint.kind === kind ? hint : null;
   const hintItem = eligibleHint?.suggestions[0];
   const suggested = hintItem ? byId.get(hintItem.categoryId) : undefined;
 
   return <fieldset className="space-y-2">
     <legend className="mb-2 text-sm font-medium">دسته‌بندی</legend>
-    {options.length > 5 && <Input aria-label="جست‌وجوی دسته" placeholder="جست‌وجوی دسته" value={search} onChange={(event) => setSearch(event.target.value)} />}
+    {selectable.length > 5 && <Input aria-label="جست‌وجوی دسته" placeholder="جست‌وجوی دسته" value={search} onChange={(event) => setSearch(event.target.value)} />}
     <select aria-label="دسته تراکنش" className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm" value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
       <option value="">دسته‌بندی‌نشده</option>
       {value && !options.some((item) => item.id === value) && <option value={value} disabled>{chosen?.name ?? "دستهٔ ثبت‌شدهٔ قبلی"}</option>}

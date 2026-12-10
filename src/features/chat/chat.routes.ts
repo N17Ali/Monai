@@ -42,15 +42,15 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
     const balances = summarizeBalances(withLegacyBalances(transactions));
     const result = streamText({
       model: config.createChatModel(config.aiApiKey),
-      system: buildSystemPrompt(transactions, balances),
+      system: buildSystemPrompt(transactions, balances, undefined, !!loadCategories),
       messages: await convertToModelMessages(messages as UIMessage[]),
       // The tools close over the full verified list, so every sum the model
       // reports is computed in code over all transactions — the 100-item
       // context sample is for itemization only. Discovery → summarize → answer
       // fits well inside five steps, with room for one retry on unknown notes.
       tools: {
-        summarize_transactions: createSummarizeTool(transactions, categories),
-        list_categories: createListCategoriesTool(categories),
+        summarize_transactions: createSummarizeTool(transactions, loadCategories ? categories : undefined),
+        ...(loadCategories ? { list_categories: createListCategoriesTool(categories) } : {}),
         list_notes: createListNotesTool(transactions),
       },
       stopWhen: stepCountIs(5),

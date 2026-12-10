@@ -8,6 +8,7 @@ import { eligibleNote, inferCategory, normalizeCategoryText } from "./category.d
 import type { CategoryStorage } from "./category.storage";
 
 export async function assertSelectableCategory(storage: CategoryStorage | undefined, id: string | null | undefined, kind: TransactionKind) {
+  if (!storage && id !== undefined) throw new ApiError(404, "دسته‌بندی فعال نیست");
   if (id == null) return;
   const category = (await storage?.list())?.find((item) => item.id === id);
   if (!category || category.archived || category.type !== categoryTypeFor(kind)) {
@@ -15,12 +16,13 @@ export async function assertSelectableCategory(storage: CategoryStorage | undefi
   }
 }
 
-export function createCategoryRoutes(storage: CategoryStorage, transactions: TransactionStorage) {
+export function createCategoryRoutes(storage: CategoryStorage | undefined, transactions: TransactionStorage) {
   return async (request: Request, path: string): Promise<Response | null> => {
     const { method } = request;
     if (path === "/api/categories" && method === "GET") {
-      return json({ categories: (await storage.list()).map(({ normalizedName, ...item }) => item) });
+      return json({ enabled: !!storage, categories: (await storage?.list() ?? []).map(({ normalizedName, ...item }) => item) });
     }
+    if (!storage) return null;
     if (path === "/api/categories" && method === "POST") {
       const input = await parseJson(request, categoryInput);
       const parentId = input.parentId ?? null;

@@ -13,7 +13,7 @@ const selectClass = "min-h-10 rounded-lg border border-border bg-surface px-3 te
 export function CategorySettings() {
   const client = useQueryClient();
   const categories = useQuery(categoriesQuery);
-  const rules = useQuery(categoryRulesQuery);
+  const rules = useQuery({ ...categoryRulesQuery, enabled: categories.data?.enabled === true });
   const [name, setName] = useState("");
   const [type, setType] = useState<CategoryType>("expense");
   const [parent, setParent] = useState("");
@@ -49,7 +49,7 @@ export function CategorySettings() {
   });
 
   if (categories.isError || rules.isError) return <p role="status">دریافت دسته‌ها انجام نشد.</p>;
-  if (!categories.data) return null;
+  if (!categories.data?.enabled) return null;
   return <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
     <h2 className="font-semibold">دسته‌ها و قواعد</h2>
     <form className="grid gap-2 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); save.mutate({ name, type, parentId: parent || null }); }}>

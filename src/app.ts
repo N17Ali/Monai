@@ -9,6 +9,7 @@ import { apiError, json } from "./shared/http";
 export type AppOptions = {
   storage: Storage;
   config: ChatConfig;
+  categoriesEnabled?: boolean;
 };
 
 // The API's single seam. The Worker adapter and the Vite bridge both call the
@@ -17,15 +18,16 @@ export type AppOptions = {
 // second, dev-only implementation of the routes.
 export function createApp(options: AppOptions) {
   const { storage } = options;
+  const categories = options.categoriesEnabled === false ? undefined : storage.categories;
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
-    loadCategories: () => storage.categories.list(),
+    loadCategories: categories ? () => categories.list() : undefined,
   });
-  const transactionRoutes = createTransactionRoutes(storage.transactions, storage.categories);
-  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions, storage.categories);
-  const categoryRoutes = createCategoryRoutes(storage.categories, storage.transactions);
+  const transactionRoutes = createTransactionRoutes(storage.transactions, categories);
+  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions, categories);
+  const categoryRoutes = createCategoryRoutes(categories, storage.transactions);
   const importRoutes = createImportRoutes(storage.transactions);
 
   return async function app(request: Request): Promise<Response> {

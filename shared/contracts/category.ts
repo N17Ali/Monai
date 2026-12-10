@@ -24,13 +24,15 @@ export type CategoryType = z.infer<typeof categoryType>;
 export type CategoryInput = z.infer<typeof categoryInput>;
 export type CategoryPatch = z.infer<typeof categoryPatch>;
 export type CategoryCue = z.infer<typeof suggestionInput>;
-export type Category = {
-  id: string;
-  parentId: string | null;
-  name: string;
-  type: CategoryType;
-  archived: boolean;
-};
+export const categorySchema = z.object({
+  id: categoryIdSchema,
+  parentId: categoryIdSchema.nullable(),
+  name: z.string(),
+  type: categoryType,
+  archived: z.boolean(),
+});
+export const categoryListSchema = z.object({ enabled: z.boolean(), categories: z.array(categorySchema) });
+export type Category = z.infer<typeof categorySchema>;
 export type CategoryRule = {
   id: string;
   categoryId: string;

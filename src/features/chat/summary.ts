@@ -228,21 +228,26 @@ const jalaliDaySchema = z
   .string()
   .regex(/^\d{4}\/\d{2}\/\d{2}$/, "Jalali day must be formatted YYYY/MM/DD, e.g. 1405/06/21");
 
-export function createSummarizeTool(transactions: SummaryTransaction[], categories: readonly Category[] = []) {
+export function createSummarizeTool(transactions: SummaryTransaction[], categories?: readonly Category[]) {
   return tool({
     description:
-      "Sum, count, and group the user's verified transactions deterministically. ALWAYS call this tool for any total, count, grouped subtotal, or period comparison — never compute sums yourself. Filters: fromJalali/toJalali (inclusive Jalali days, YYYY/MM/DD), direction ('out' = spending: expense/fee/cash_withdrawal; 'in' = money in: income/refund; transfers are excluded from both), noteContains (substring of the user's note). Deterministic groupings via groupBy: 'day' | 'week' (Saturday to Friday) | 'month' | 'kind' | 'note' | 'category' | 'none'. Filter saved categories by categoryIds from list_categories. For ad-hoc semantic categories (transport, food, health...), first call list_notes for the range, then pass groups: [{label, notes}] with the exact note strings you saw — sums are computed per label, anything unmatched is returned as 'ungrouped', and notes that matched nothing are returned as 'unknownNotes' so you can retry. breakdown: 'day' | 'week' | 'month' | 'none' adds a per-period split inside each group (e.g. month-over-month comparison of one category in a single call).",
+      `Sum, count, and group the user's verified transactions deterministically. ALWAYS call this tool for any total, count, grouped subtotal, or period comparison — never compute sums yourself. Filters: fromJalali/toJalali (inclusive Jalali days, YYYY/MM/DD), direction ('out' = spending: expense/fee/cash_withdrawal; 'in' = money in: income/refund; transfers are excluded from both), noteContains (substring of the user's note). Deterministic groupings via groupBy: 'day' | 'week' (Saturday to Friday) | 'month' | 'kind' | 'note' | 'none'.${categories ? " Use groupBy: category or filter saved categories by categoryIds from list_categories." : ""} For ad-hoc semantic categories (transport, food, health...), first call list_notes for the range, then pass groups: [{label, notes}] with the exact note strings you saw — sums are computed per label, anything unmatched is returned as 'ungrouped', and notes that matched nothing are returned as 'unknownNotes' so you can retry. breakdown: 'day' | 'week' | 'month' | 'none' adds a per-period split inside each group (e.g. month-over-month comparison of one category in a single call).`,
     inputSchema: z.object({
       fromJalali: jalaliDaySchema.optional(),
       toJalali: jalaliDaySchema.optional(),
       direction: z.enum(["in", "out"]).optional(),
       noteContains: z.string().min(1).optional(),
-      groupBy: z.enum(["day", "week", "month", "kind", "note", "category", "none"]).optional(),
-      categoryIds: z.array(z.string().min(1).max(100)).min(1).max(40).optional(),
+      groupBy: (categories
+        ? z.enum(["day", "week", "month", "kind", "note", "category", "none"])
+        : z.enum(["day", "week", "month", "kind", "note", "none"])).optional(),
+      ...(categories ? { categoryIds: z.array(z.string().min(1).max(100)).min(1).max(40).optional() } : {}),
       groups: z.array(z.object({ label: z.string().min(1), notes: z.array(z.string().min(1)).min(1) })).min(1).optional(),
       breakdown: z.enum(["day", "week", "month", "none"]).optional(),
     }),
-    execute: async (query) => summarizeTransactions(transactions, query, categories),
+    execute: async (query) => summarizeTransactions(transactions, {
+      ...query,
+      categoryIds: Array.isArray(query.categoryIds) ? query.categoryIds : undefined,
+    }, categories),
   });
 }
 
