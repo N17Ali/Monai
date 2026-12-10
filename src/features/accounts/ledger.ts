@@ -135,7 +135,7 @@ export function reconcileAccount(accountRef: string, snapshots: AccountSnapshot[
 
 export function projectAccountHistory(accounts: Account[], snapshots: AccountSnapshot[], transactions: Transaction[]) {
   const included = accounts.filter((account) => account.includeInLiquidity && account.status === "active");
-  return accountClosingSeries(included, snapshots, transactions).flatMap(({ date, totalRial }) =>
+  return accountClosingSeries(included, snapshots, transactions, false, accounts).flatMap(({ date, totalRial }) =>
     totalRial === null ? [] : [{ date, totalRial }]);
 }
 
@@ -144,12 +144,13 @@ export function accountClosingSeries(
   snapshots: AccountSnapshot[],
   transactions: Transaction[],
   requireAll = false,
+  allAccounts = included,
 ) {
   if (!included.length) return [];
   const day = (time: string) => formatJalaliDay(tehranJalaliDay(time));
   const days = new Set<string>();
   const changes = included.map((account) => {
-    const { applicable, sequence } = ledgerInputs(accountFamily(accounts, account.id), snapshots, transactions);
+    const { applicable, sequence } = ledgerInputs(accountFamily(allAccounts, account.id), snapshots, transactions);
     const events = new Map<string, { transactions: Transaction[]; snapshots: AccountSnapshot[] }>();
     function at(when: string) {
       const current = events.get(when) ?? { transactions: [], snapshots: [] };

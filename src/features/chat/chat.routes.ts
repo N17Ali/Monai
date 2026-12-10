@@ -7,9 +7,10 @@ import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai
 import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../../../shared/contracts/ai-widget";
 import { ApiError } from "../../../shared/contracts/api";
 import type { Transaction } from "../../../shared/contracts/transaction";
+import { rialToToman } from "../../../shared/money";
 import { withLegacyBalances } from "../../../shared/parsing/balance";
 import type { AccountStorage } from "../accounts/accounts.storage";
-import { projectAccounts } from "../accounts/ledger";
+import { accountClosingSeries, projectAccounts } from "../accounts/ledger";
 import { parseJson } from "../../shared/http";
 import { createMemoryChatAdmission, type ChatAdmission } from "./chat.admission";
 import type { ChatStorage } from "./chat.storage";
@@ -90,7 +91,8 @@ export function createChatRoutes(options: {
       const [verified, accounts, snapshots, links, categories] = await Promise.all([
         loadVerifiedTransactions(), options.accounts?.list(), options.accounts?.listSnapshots(), options.loadTransferLinks?.(), options.loadCategories?.(),
       ]);
-      const projection = accounts?.length ? projectAccounts(accounts, snapshots ?? [], withLegacyBalances(verified)) : undefined;
+      const observed = withLegacyBalances(verified);
+      const projection = accounts?.length ? projectAccounts(accounts, snapshots ?? [], observed) : undefined;
       const linked = new Set(links?.flatMap((link) => [link.outTxId, link.inTxId]));
       const transactions = verified.map((item) => ({ ...item, internalTransfer: linked.has(item.id) }));
       const result = streamText({
@@ -104,7 +106,14 @@ export function createChatRoutes(options: {
           list_notes: createListNotesTool(transactions),
           list_transaction_items: createTransactionItemsTool(transactions),
           get_account_balances: createAccountBalancesTool(transactions, projection),
-          ...(config.chatGenui ? { [FINANCIAL_WIDGET_TOOL]: createFinancialWidgetTool(transactions) } : {}),
+          ...(config.chatGenui ? { [FINANCIAL_WIDGET_TOOL]: createFinancialWidgetTool(transactions, {
+            categories,
+            getForecast: options.getForecast,
+            getBalanceHistory: accounts?.length ? () => accountClosingSeries(
+              accounts.filter((account) => account.status === "active" && account.includeInLiquidity),
+              snapshots ?? [], observed, true, accounts,
+            ) : undefined,
+          }) } : {}),
         },
         maxOutputTokens: 2_048,
         abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
@@ -132,9 +141,20 @@ export function createChatRoutes(options: {
 function forecastTools(getForecast: ((until?: string | null) => Promise<ForecastResult>) | undefined): ToolSet {
   if (!getForecast) return {};
   const readForecast = tool({
-    description: "Read a deterministic cash flow and safe-to-spend estimate in Iranian rial. Dates use YYYY/MM/DD in the Jalali calendar. Respect stated assumptions and uncertainty.",
+    description: "Read a deterministic cash flow and safe-to-spend estimate in Toman. Dates use YYYY/MM/DD in the Jalali calendar. Respect stated assumptions and uncertainty.",
     inputSchema: z.object({ until: forecastDaySchema.optional() }),
-    execute: ({ until }) => getForecast(until),
+    execute: async ({ until }) => {
+      const result = await getForecast(until);
+      const toman = (value: number | null) => value === null ? null : rialToToman(value);
+      return {
+        asOf: result.asOf, horizonEnd: result.horizonEnd, dataQuality: result.dataQuality,
+        startingBalanceToman: toman(result.startingBalanceRial),
+        safeToSpendToman: toman(result.safeToSpendRial), safeDailyToman: toman(result.safeDailyRial),
+        reserveToman: toman(result.reserveRial), minimumBalanceToman: toman(result.minProjectedBalanceRial),
+        firstReserveBreachDay: result.firstReserveBreachDay, firstNegativeDay: result.firstNegativeDay,
+        warnings: result.warnings, assumptions: result.assumptions,
+      };
+    },
   });
   return { forecast_cashflow: readForecast, calculate_safe_to_spend: readForecast };
 }

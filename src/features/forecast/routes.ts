@@ -35,17 +35,17 @@ export function createForecastModule(
     const projection = projectAccounts(accountList, validSnapshots, currentLedger);
     const linkedTransactionIds = new Set(transferLinks?.flatMap((link) => [link.outTxId, link.inTxId]));
     const historicalDailySpending = estimateDailySpending({
-      today, accountIds: preferences?.accountIds ?? [], snapshots: validSnapshots,
+      today, accountIds: preferences?.accountIds ?? [], accounts: accountList, snapshots: validSnapshots,
       transactions: currentLedger, occurrences, linkedTransactionIds,
     });
     const selectedIds = new Set(preferences?.accountIds ?? []);
     const selected = accountList.filter((account) => selectedIds.has(account.id) && account.status === "active");
     const firstActualDay = calendarDay(dayNumber(today) - 28);
     const hasRecentDiscrepancy = selected.some((account) =>
-      reconcileAccount(account.id, validSnapshots, currentLedger).some((item) =>
+      reconcileAccount(account.id, validSnapshots, currentLedger, accountList).some((item) =>
         tehranDay(new Date(item.to)) >= firstActualDay));
     const actualDays = selected.length === selectedIds.size
-      ? accountClosingSeries(selected, validSnapshots, currentLedger, true)
+      ? accountClosingSeries(selected, validSnapshots, currentLedger, true, accountList)
         .filter(({ date }) => date >= firstActualDay && date < today)
       : [];
     return calculateForecast({
