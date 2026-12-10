@@ -72,6 +72,7 @@ describe("chat api", () => {
 
     const saved = (await (await call(handler, "/api/chat/messages?conversationId=conversation-1")).json() as { messages: UIMessage[] }).messages;
     expect(saved.map((item) => item.role)).toEqual(["user", "assistant"]);
+    expect(await (await call(handler, "/api/chat/messages")).json()).toEqual({ messages: saved });
     expect(saved[1]?.parts).toEqual([{ type: "step-start" }, { type: "text", text: "پاسخ", state: "done" }]);
 
     const second = await send(handler, turn("دوباره"));
