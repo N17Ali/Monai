@@ -1,6 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 
-test("saves a category through the manual form and reads it after reload", async ({ page }) => {
+const test = base.extend<{ addedTransactions: string[] }>({
+  addedTransactions: async ({ request }, use) => {
+    const ids: string[] = [];
+    try {
+      await use(ids);
+    } finally {
+      await Promise.all(ids.map((id) => request.delete(`/api/transactions/${encodeURIComponent(id)}`)));
+    }
+  },
+});
+
+test("saves a category through the manual form and reads it after reload", async ({ page, addedTransactions }) => {
   const note = `ناهار ${Date.now()}`;
   await page.goto("/");
   await page.getByRole("button", { name: "ثبت تراکنش" }).first().click();
@@ -12,7 +23,9 @@ test("saves a category through the manual form and reads it after reload", async
   const saved = page.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/api/transactions/manual"));
   await dialog.getByRole("button", { name: "ثبت تراکنش", exact: true }).click();
-  expect((await saved).status()).toBe(201);
+  const response = await saved;
+  expect(response.status()).toBe(201);
+  addedTransactions.push((await response.json()).id);
   await page.reload();
   const { transactions } = await (await page.request.get("/api/transactions")).json();
   expect(transactions.find((item: { userNote: string | null }) => item.userNote === note)).toMatchObject({
@@ -21,13 +34,14 @@ test("saves a category through the manual form and reads it after reload", async
   });
 });
 
-test("requires explicit confirmation to apply a preview and allows undo", async ({ page }) => {
+test("requires explicit confirmation to apply a preview and allows undo", async ({ page, addedTransactions }) => {
   const note = "تمرین فلوت";
   const created = await page.request.post("/api/transactions/manual", {
     data: { kind: "expense", note, amountToman: 75_000, occurredAt: "2026-12-10T07:00:38.420Z" },
   });
   expect(created.status()).toBe(201);
   const { id } = await created.json();
+  addedTransactions.push(id);
   const categoryOf = async () => {
     const { transactions } = await (await page.request.get("/api/transactions")).json();
     return transactions.find((item: { id: string }) => item.id === id)?.categoryId;
