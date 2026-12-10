@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, expect, it } from "vitest";
@@ -18,8 +18,9 @@ const authenticateSession = async (request: Request) => request.headers.get("x-t
 // Exercise the real migrations, SQL statements and constraints with SQLite.
 // The facade implements only D1 methods used by these adapters.
 function fakeD1(sqlite: DatabaseSync) {
-  for (const migration of ["0001_initial.sql", "0005_ios_shortcut.sql"]) {
-    sqlite.exec(readFileSync(resolve("migrations", migration), "utf8"));
+  const migrationDirectory = resolve("migrations");
+  for (const migration of readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort()) {
+    sqlite.exec(readFileSync(resolve(migrationDirectory, migration), "utf8"));
   }
   function prepare(sql: string, params: SQLInputValue[] = []) {
     const statement = sqlite.prepare(sql);
