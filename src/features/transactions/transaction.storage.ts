@@ -17,6 +17,8 @@ export type NewTransactionDraft = {
   balanceAfterRial: number | null;
   originalMessage: string;
   fingerprint: string;
+  canonicalFingerprint?: string;
+  captureRequestKey?: string;
   extractionMeta: string;
 };
 

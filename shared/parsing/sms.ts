@@ -150,6 +150,6 @@ export function parseSms(text: string) {
 
 export function containsSensitiveCode(text: string) {
   const normalized = text.normalize("NFKC").replace(/[يى]/g, "ی").replace(/ك/g, "ک")
-    .replace(/[\u064b-\u065f]/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ");
-  return /رمز|(?:کد|کود)[\s:：-]*(?:ورود|الدخول|تایید|تأیید|التحقق|اعتبار\s*سنجی|فعال\s*سازی|یک\s*بار)|\bOTP\b|verification\s*code|one[\s-]*time[\s-]*(?:code|password|passcode)/i.test(normalized);
+    .replace(/[\u064b-\u065f]/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+  return /رمز|(?:کد|کود)[\s:：-]*(?:ورود|الدخول|تایید|تأیید|التحقق|احراز\s*هویت|اعتبار\s*سنجی|فعال\s*سازی|یک\s*بار)|\bOTP\b|verification\s*code|one[\s-]*time[\s-]*(?:code|password|passcode|pin)|\bpasscode\b/i.test(normalized);
 }

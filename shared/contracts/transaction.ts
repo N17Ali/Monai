@@ -46,6 +46,13 @@ export const clipboardImportSchema = z.object({
   text: z.string().trim().min(1, "متن پیام را وارد کنید").max(5000),
 });
 
+export const iosShortcutImportSchema = z.object({
+  text: z.string().max(5000).trim().min(1),
+  sender: z.string().trim().min(1).max(128).optional(),
+  receivedAt: z.iso.datetime({ offset: true }).optional(),
+  requestId: z.uuid().optional(),
+});
+
 export const manualTransactionSchema = z.object({
   accountRef: z.string().uuid().nullable().optional(),
   kind: z.enum(editableTransactionKinds),

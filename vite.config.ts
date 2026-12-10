@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   const chatGenui = (process.env.CHAT_GENUI ?? environment.CHAT_GENUI) === "true";
   return {
   root: fileURLToPath(new URL("./app", import.meta.url)),
-  plugins: [react(), tailwindcss(), devApi({ aiApiKey, chatGenui })],
+  plugins: [react(), tailwindcss(), devApi({ aiApiKey, chatGenui, iosShortcutCapture: (process.env.IOS_SHORTCUT_CAPTURE ?? environment.IOS_SHORTCUT_CAPTURE) === "true" })],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./app/src", import.meta.url)),

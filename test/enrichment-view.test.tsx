@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transaction } from "@shared/contracts/transaction";
 import { EnrichmentView } from "@/features/enrichment/enrichment-view";
+import { api } from "@/shared/api/client";
 
 const state = vi.hoisted(() => ({
   draft: {
@@ -24,10 +25,23 @@ const state = vi.hoisted(() => ({
     sourceDateText: "۱۴۰۳/۰۵/۰۲-۱۴:۳۰",
     dateWasInferred: false,
   } satisfies Transaction,
+  group: null as Transaction[] | null,
+  failOnce: new Set<string>(),
 }));
 
 vi.mock("@/shared/api/client", () => ({
-  api: vi.fn(async () => ({ drafts: [state.draft], count: 1 })),
+  api: vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/enrichment") {
+      const drafts = state.group ?? [state.draft];
+      return { drafts, count: drafts.length };
+    }
+    if (init?.method === "POST") {
+      const id = path.split("/").at(-1)!;
+      if (state.failOnce.delete(id)) throw new Error("temporary failure");
+      if (state.group) state.group = state.group.filter((draft) => draft.id !== id);
+    }
+    return { status: "verified" };
+  }),
 }));
 
 function renderEnrichmentView() {
@@ -37,6 +51,77 @@ function renderEnrichmentView() {
 
 beforeEach(() => {
   state.draft = { ...state.draft, dateWasInferred: false, occurredAt: "2024-07-23T11:00:00.000Z" };
+  state.group = null;
+  state.failOnce.clear();
+  vi.mocked(api).mockClear();
+});
+
+describe("iOS group review", () => {
+  function groupDrafts() {
+    const first = { ...state.draft, source: "ios_shortcut", kind: "expense", id: "first" } satisfies Transaction;
+    state.group = [
+      first,
+      { ...first, id: "second", amountRial: 660000 },
+      { ...first, id: "inferred", amountRial: 770000, dateWasInferred: true },
+      { ...first, id: "unknown", amountRial: 880000, kind: "unknown" },
+      { ...first, id: "wrong-date", amountRial: 990000, sourceDateText: "۱۴۰۳/۰۵/۰۲-۲۹:۳۰" },
+      state.draft,
+    ];
+  }
+
+  async function openGroup() {
+    renderEnrichmentView();
+    fireEvent.click(await screen.findByRole("button", { name: /پیش‌نویس‌های iOS/ }));
+    return within(screen.getByRole("region", { name: "بررسی گروهی پیش‌نویس‌های iOS" }));
+  }
+
+  function writes() {
+    return vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "POST");
+  }
+
+  it("only approves explicitly selected complete drafts and opens incomplete drafts individually", async () => {
+    groupDrafts();
+    const group = await openGroup();
+    const [first, second, inferred, unknown, wrongDate] = group.getAllByRole("checkbox");
+    const approve = group.getByRole("button", { name: /تأیید موارد انتخاب‌شده/ });
+    expect(approve).toBeDisabled();
+    expect(first).not.toBeChecked();
+    expect(second).not.toBeChecked();
+    expect(inferred).toBeDisabled();
+    expect(unknown).toBeDisabled();
+    expect(wrongDate).toBeDisabled();
+    fireEvent.click(second);
+    expect(writes()).toHaveLength(0);
+    fireEvent.click(approve);
+    await waitFor(() => expect(group.getAllByRole("checkbox")).toHaveLength(4));
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toBe("/api/enrichment/second");
+    expect(JSON.parse(String(writes()[0][1]?.body))).toEqual({
+      amountToman: 66000, kind: "expense", note: "", occurredAt: "2024-07-23T11:00:00.000Z",
+    });
+
+    fireEvent.click(group.getAllByRole("button", { name: /^بررسی تکی/ })[1]);
+    expect(screen.getByRole("button", { name: "تأیید تراکنش" })).toBeVisible();
+    expect(screen.getByText("این تاریخ از متن پیام حدس زده شده است. لطفاً بررسی کن.")).toBeVisible();
+  });
+
+  it("keeps a failed item selected and retries only the remaining draft", async () => {
+    groupDrafts();
+    state.failOnce.add("second");
+    const group = await openGroup();
+    const [first, second] = group.getAllByRole("checkbox");
+    fireEvent.click(first);
+    fireEvent.click(second);
+    fireEvent.click(group.getByRole("button", { name: /تأیید موارد انتخاب‌شده/ }));
+    await waitFor(() => expect(group.getAllByRole("checkbox")).toHaveLength(4));
+    expect(group.getByRole("alert")).toHaveTextContent("۱ مورد تأیید شد");
+    expect(group.getAllByRole("checkbox")[0]).toBeChecked();
+    expect(writes().map(([path]) => path)).toEqual(["/api/enrichment/first", "/api/enrichment/second"]);
+
+    fireEvent.click(group.getByRole("button", { name: /تأیید موارد انتخاب‌شده/ }));
+    await waitFor(() => expect(group.getAllByRole("checkbox")).toHaveLength(3));
+    expect(writes().map(([path]) => path)).toEqual(["/api/enrichment/first", "/api/enrichment/second", "/api/enrichment/second"]);
+  });
 });
 
 afterEach(cleanup);

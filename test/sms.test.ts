@@ -52,6 +52,9 @@ describe("bank SMS parsing", () => {
     expect(containsSensitiveCode("کد فعال‌سازی: ۲۳۴۵۶۷")).toBe(true);
     expect(containsSensitiveCode("كود التحقّق: 112233")).toBe(true);
     expect(containsSensitiveCode("One-time passcode: 123456")).toBe(true);
+    expect(containsSensitiveCode("کد‌احراز هویت ۱۲۳۴۵۶")).toBe(true);
+    expect(containsSensitiveCode("Your one-time code is 123456")).toBe(true);
+    expect(containsSensitiveCode("بانک ملت پرداخت ۱۲۳۴ ریال، کد پیگیری ۱۲۳۴۵۶")).toBe(false);
   });
 });
 

@@ -33,11 +33,6 @@ function assignment(categoryId: string | null | undefined) {
   return { categoryId, categorySource: "manual" as const, categoryAssignedAt: new Date().toISOString() };
 }
 
-function isUniqueViolation(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return /unique constraint|constraint failed|constraint/i.test(message);
-}
-
 // D1 adapter behind the transaction persistence seam. Identity is closed over
 // here, so no route or domain module needs the user id or a Drizzle handle.
 export function createD1TransactionStorage(db: Database, userId: string): TransactionStorage {
@@ -81,8 +76,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
       }
     },
     createDraft: async (draft) => {
-      try {
-        await db.insert(transactions).values({
+      const rows = await db.insert(transactions).values({
           id: draft.id,
           userId,
           source: draft.source,
@@ -97,14 +91,12 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
           balanceAfterRial: draft.balanceAfterRial,
           originalMessage: draft.originalMessage,
           fingerprint: draft.fingerprint,
+          canonicalFingerprint: draft.canonicalFingerprint,
+          captureRequestKey: draft.captureRequestKey,
           extractionMeta: draft.extractionMeta,
           createdAt: new Date().toISOString(),
-        });
-        return { status: "created", id: draft.id };
-      } catch (error) {
-        if (isUniqueViolation(error)) return { status: "duplicate" };
-        throw error;
-      }
+        }).onConflictDoNothing().returning({ id: transactions.id });
+      return rows.length === 0 ? { status: "duplicate" } : { status: "created", id: rows[0].id };
     },
     createVerified: async (transaction) => { await insertVerified(transaction); },
     listDrafts: async () =>

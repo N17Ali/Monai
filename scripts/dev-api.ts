@@ -3,6 +3,7 @@ import type { Plugin } from "vite";
 import { CHAT_HISTORY_LIMIT } from "../shared/contracts/ai";
 import { createApp } from "../src/app";
 import { createChatModel } from "../src/features/chat/model";
+import { createMemoryDeviceStorage } from "../src/features/imports/ios-device.memory";
 import { USER_ID } from "../src/infrastructure/identity";
 import { createMemoryStorage } from "../src/infrastructure/storage.memory";
 
@@ -38,14 +39,25 @@ async function pipeWebResponse(webResponse: Response, response: ServerResponse) 
 
 // Vite dev bridge: the same application the Worker serves, over in-memory
 // storage. There is no separate dev route implementation to keep in sync.
-export function devApi(options: { aiApiKey?: string; chatGenui?: boolean }): Plugin {
+export function devApi(options: { aiApiKey?: string; chatGenui?: boolean; iosShortcutCapture?: boolean }): Plugin {
   return {
     name: "monai-dev-api",
     configureServer(server) {
+      const storage = createMemoryStorage(USER_ID);
+      const host = server.config?.server.host;
+      const loopback = host === "127.0.0.1" || host === "localhost";
       const app = createApp({
         cashflowForecast: true,
-        storage: createMemoryStorage(USER_ID),
+        storage,
         config: { aiApiKey: options.aiApiKey, chatGenui: options.chatGenui, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
+        iosShortcutCapture: options.iosShortcutCapture && loopback ? {
+          devices: createMemoryDeviceStorage(),
+          transactionsForOwner: () => storage.transactions,
+          authenticateSession: async (request) => {
+            const host = new URL(request.url).hostname;
+            return host === "localhost" || host === "127.0.0.1" ? USER_ID : null;
+          },
+        } : undefined,
       });
       server.middlewares.use(async (request, response, next) => {
         if (!request.url?.startsWith("/api/")) return next();
