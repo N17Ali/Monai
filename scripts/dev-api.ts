@@ -42,6 +42,7 @@ export function devApi(options: { aiApiKey?: string }): Plugin {
     name: "monai-dev-api",
     configureServer(server) {
       const app = createApp({
+        accountLedgerEnabled: process.env.ACCOUNT_LEDGER_ENABLED !== "false",
         storage: createMemoryStorage(USER_ID),
         config: { aiApiKey: options.aiApiKey, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
       });

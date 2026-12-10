@@ -1,4 +1,5 @@
 import { createAccountRoutes } from "./features/accounts/accounts.routes";
+import { createAccountMappingRoutes } from "./features/accounts/account-mapping.routes";
 import { createTransferRoutes } from "./features/accounts/transfers.routes";
 import { createTransferEvidenceRoutes } from "./features/accounts/transfer-evidence.routes";
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
@@ -11,6 +12,7 @@ import { apiError, json } from "./shared/http";
 export type AppOptions = {
   storage: Storage;
   config: ChatConfig;
+  accountLedgerEnabled?: boolean;
 };
 
 // The API's single seam. The Worker adapter and the Vite bridge both call the
@@ -19,14 +21,15 @@ export type AppOptions = {
 // second, dev-only implementation of the routes.
 export function createApp(options: AppOptions) {
   const { storage } = options;
-  const accountRoutes = storage.accounts && createAccountRoutes(storage.accounts, storage.transactions);
+  const accountRoutes = storage.accounts && createAccountRoutes(storage.accounts, storage.transactions, options.accountLedgerEnabled);
+  const accountMappingRoutes = storage.accounts && createAccountMappingRoutes(storage.accounts, storage.transactions);
   const transferRoutes = storage.accounts && createTransferRoutes(storage.accounts, storage.transactions);
   const transferEvidenceRoutes = storage.accounts && createTransferEvidenceRoutes(storage.accounts, storage.transactions);
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
-    accounts: storage.accounts,
+    accounts: options.accountLedgerEnabled === false ? undefined : storage.accounts,
     loadTransferLinks: storage.transactions.listTransferLinks,
   });
   const transactionRoutes = createTransactionRoutes(storage.transactions, storage.accounts);
@@ -39,6 +42,7 @@ export function createApp(options: AppOptions) {
     try {
       return (
         (await chatRoutes(request, path)) ??
+        (await accountMappingRoutes?.(request, path)) ??
         (await accountRoutes?.(request, path)) ??
         (await transferRoutes?.(request, path)) ??
         (await transferEvidenceRoutes?.(request, path)) ??

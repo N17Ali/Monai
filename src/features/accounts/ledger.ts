@@ -75,9 +75,9 @@ function movement(
   return { amount, through, transactionIds, uncertain: uncertain || amount === null };
 }
 
-function ledgerInputs(accountRef: string, snapshots: AccountSnapshot[], transactions: Transaction[]) {
-  const applicable = transactions.filter((item) => item.status === "verified" && item.accountRef === accountRef);
-  const sequence = snapshotSequence(snapshots.filter((snapshot) => snapshot.accountRef === accountRef), applicable);
+function ledgerInputs(accountRefs: Set<string>, snapshots: AccountSnapshot[], transactions: Transaction[]) {
+  const applicable = transactions.filter((item) => item.status === "verified" && item.accountRef && accountRefs.has(item.accountRef));
+  const sequence = snapshotSequence(snapshots.filter((snapshot) => accountRefs.has(snapshot.accountRef)), applicable);
   return { applicable, sequence, verified: sequence.filter((snapshot) => snapshot.quality === "verified") };
 }
 
@@ -85,7 +85,7 @@ export function projectAccounts(accounts: Account[], snapshots: AccountSnapshot[
   const knownIds = new Set(accounts.map((account) => account.id));
   const unassignedTransactionCount = transactions.filter((item) => item.status === "verified" && (!item.accountRef || !knownIds.has(item.accountRef))).length;
   const balances = accounts.map((account): AccountBalance => {
-    const { applicable, sequence, verified } = ledgerInputs(account.id, snapshots, transactions);
+    const { applicable, sequence, verified } = ledgerInputs(accountFamily(accounts, account.id), snapshots, transactions);
     const baseline = verified.at(-1);
     const reported = sequence.at(-1);
     const result = baseline ? movement(baseline, undefined, applicable) : null;
@@ -110,8 +110,8 @@ export function projectAccounts(accounts: Account[], snapshots: AccountSnapshot[
   };
 }
 
-export function reconcileAccount(accountRef: string, snapshots: AccountSnapshot[], transactions: Transaction[]): ReconciliationCase[] {
-  const { applicable, verified } = ledgerInputs(accountRef, snapshots, transactions);
+export function reconcileAccount(accountRef: string, snapshots: AccountSnapshot[], transactions: Transaction[], accounts: Account[] = []): ReconciliationCase[] {
+  const { applicable, verified } = ledgerInputs(accountFamily(accounts, accountRef), snapshots, transactions);
   return verified.slice(1).flatMap((to, i) => {
     const from = verified[i];
     const result = movement(from, to, applicable);
@@ -139,7 +139,7 @@ export function projectAccountHistory(accounts: Account[], snapshots: AccountSna
   const day = (time: string) => formatJalaliDay(tehranJalaliDay(time));
   const days = new Set<string>();
   const changes = included.map((account) => {
-    const { applicable, sequence } = ledgerInputs(account.id, snapshots, transactions);
+    const { applicable, sequence } = ledgerInputs(accountFamily(accounts, account.id), snapshots, transactions);
     const events = new Map<string, { transactions: Transaction[]; snapshots: AccountSnapshot[] }>();
     function at(when: string) {
       const current = events.get(when) ?? { transactions: [], snapshots: [] };
@@ -185,4 +185,19 @@ export function projectAccountHistory(accounts: Account[], snapshots: AccountSna
     const total = closing.size ? safeNumber([...closing.values()].reduce((sum, amount) => sum + BigInt(amount), 0n)) : null;
     return total === null ? [] : [{ date, totalRial: total }];
   });
+}
+
+export function accountFamily(accounts: Account[], root: string): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const item of accounts) {
+    if (!item.mergedIntoAccountRef) continue;
+    const ids = children.get(item.mergedIntoAccountRef) ?? [];
+    ids.push(item.id);
+    children.set(item.mergedIntoAccountRef, ids);
+  }
+  const family = new Set([root]);
+  for (const id of family) {
+    for (const child of children.get(id) ?? []) family.add(child);
+  }
+  return family;
 }

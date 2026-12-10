@@ -9,6 +9,7 @@ import { api } from "@/shared/api/client";
 import { transactionKeys } from "@/features/transactions/api";
 import { accountsQuery } from "./api";
 import { TransferManagement } from "./transfer-management";
+import { AccountMapping, AccountMergeForm } from "./account-mapping";
 
 const typeLabels = { bank: "بانکی", cash: "وجه نقد", other: "سایر" };
 const confidenceLabels = { known: "قابل محاسبه", uncertain: "نیازمند بررسی", unknown: "نامشخص" };
@@ -187,6 +188,7 @@ export function AccountsView() {
       <p><strong>مجموع ماندهٔ قطعی</strong> {money(data.totalRial)}</p>
       <TransferForm accounts={data.accounts} />
       {data.accounts.length > 1 && <TransferManagement accounts={data.accounts} />}
+      <AccountMapping accounts={data.accounts} />
       {data.unassignedTransactionCount > 0 && <p>نیازمند تعیین حساب · {data.unassignedTransactionCount.toLocaleString("fa-IR")} تراکنش</p>}
       {data.accounts.map((account) => <article className="rounded-lg border border-border p-3" key={account.id}>
         <h3 className="font-semibold">{account.name} · {typeLabels[account.type]} {account.status === "archived" && "· بایگانی‌شده"}</h3>
@@ -196,10 +198,11 @@ export function AccountsView() {
         {account.computedThrough && <p>محاسبه تا {formatJalaliDateTime(account.computedThrough)}</p>}
         <div className="mt-2 flex flex-wrap gap-2">
           <Button onClick={() => setEditing(account)} size="sm" variant="outline">ویرایش</Button>
-          <Button disabled={archive.isPending} onClick={() => archive.mutate(account)} size="sm" variant="outline">{account.status === "active" ? "بایگانی" : "فعال‌کردن"}</Button>
+          {!account.mergedIntoAccountRef && <Button disabled={archive.isPending} onClick={() => archive.mutate(account)} size="sm" variant="outline">{account.status === "active" ? "بایگانی" : "فعال‌کردن"}</Button>}
           <Button aria-expanded={account.id === expanded} onClick={() => setExpanded(account.id === expanded ? null : account.id)} size="sm" variant="outline">بررسی مانده</Button>
         </div>
         {expanded === account.id && <AccountDetails account={account} />}
+        <AccountMergeForm accounts={data.accounts} source={account} />
       </article>)}
     </div>}
   </section>;

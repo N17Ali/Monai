@@ -38,6 +38,7 @@ export type Account = z.infer<typeof accountFields> & {
   currency: "IRR";
   status: "active" | "archived";
   createdAt: string;
+  mergedIntoAccountRef?: string;
 };
 export type AccountSnapshot = z.infer<typeof snapshotFields> & {
   id: string;
@@ -60,6 +61,47 @@ export type AccountProjection = {
   incompleteAccountIds: string[];
   unassignedTransactionCount: number;
   history?: Array<{ date: string; totalRial: number }>;
+  ledgerEnabled?: boolean;
+};
+
+export const mergeTargetSchema = z.object({ targetAccountRef: z.string().uuid() });
+export const mergeConfirmationSchema = mergeTargetSchema.extend({ version: z.string().regex(/^[0-9a-f]{64}$/), confirmed: z.literal(true) });
+export type AccountMerge = {
+  id: string;
+  sourceAccountRef: string;
+  targetAccountRef: string;
+  previewVersion: string;
+  sourceTransactionCount: number;
+  createdAt: string;
+};
+export type AccountMergePreview = {
+  sourceAccountRef: string;
+  targetAccountRef: string;
+  sourceTransactionCount: number;
+  projectedBalanceRial: number | null;
+  projectedTotalRial: number | null;
+  conflicts: Array<"incompatible_accounts" | "linked_transfer">;
+  version: string;
+};
+export type AccountAlias = {
+  id: string;
+  accountRef: string;
+  bankId: string;
+  aliasType: "exact_bank_identifier";
+  identifierKey: string;
+  maskedIdentifier: string;
+  createdAt: string;
+};
+export const accountAliasConfirmationSchema = z.object({
+  accountRef: z.string().uuid(),
+  identifierKey: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type AccountMappingCandidate = {
+  identifierKey: string;
+  bankId: string;
+  maskedIdentifier: string;
+  transactionCount: number;
+  accountRef: string | null;
 };
 export type ReconciliationCase = {
   fromSnapshotId: string;

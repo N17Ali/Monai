@@ -14,6 +14,7 @@ export default {
     if (!path.startsWith("/api/")) return env.ASSETS.fetch(request);
     const db = createDb(env.DB);
     const app = createApp({
+      accountLedgerEnabled: env.ACCOUNT_LEDGER_ENABLED !== "false",
       storage: createD1Storage(db, USER_ID),
       config: { aiApiKey: env.GOOGLE_API_KEY, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
     });
