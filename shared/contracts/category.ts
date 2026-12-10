@@ -20,6 +20,14 @@ export const suggestionInput = z.object({
 export const categoryRuleInput = suggestionInput.extend({
   categoryId: categoryIdSchema,
 }).strict();
+export const categoryBulkTokenInput = z.object({ token: z.uuid() }).strict();
+export const categoryBulkPreviewSchema = z.object({
+  token: z.uuid().nullable(),
+  count: z.number().int().nonnegative(),
+  amountRial: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+  expiresAt: z.iso.datetime().nullable(),
+});
 
 export type CategoryType = z.infer<typeof categoryType>;
 export type CategoryInput = z.infer<typeof categoryInput>;

@@ -50,6 +50,57 @@ const FOOD = "default-food";
 const TRANSPORT = "default-transport";
 
 describe.each(["memory", "d1"] as const)("adaptive category endpoints over %s storage", (backend) => {
+  it("previews, confirms, and undoes only exact uncategorized matches", async () => {
+    const { alice, bob, close, sqlite } = fixture(backend);
+    try {
+      for (const data of [input, { ...input, amountToman: 22 }, { ...input, note: "اسنپ‌فود" }, { ...input, categoryId: FOOD }]) {
+        expect((await alice.call("/transactions/manual", "POST", data)).status).toBe(201);
+      }
+      const bulk = { categoryId: TRANSPORT, kind: input.kind, note: input.note };
+      const response = await alice.call("/categories/bulk-preview", "POST", bulk);
+      expect(response.status).toBe(200);
+      const preview = await response.json();
+      expect(preview).toMatchObject({ count: 2, amountRial: 320, truncated: false });
+      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === null)).toHaveLength(3);
+      expect((await bob.call("/categories/bulk-apply", "POST", { token: preview.token })).status).toBe(404);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(await (await alice.call("/categories/bulk-apply", "POST", { token: preview.token })).json()).toEqual({ status: "applied" });
+      }
+      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === TRANSPORT)).toHaveLength(2);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(await (await alice.call("/categories/bulk-undo", "POST", { token: preview.token })).json()).toEqual({ status: "undone" });
+      }
+      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === null)).toHaveLength(3);
+      if (sqlite) expect(sqlite.prepare("SELECT COUNT(*) AS count FROM category_feedback").get()).toMatchObject({ count: 5 });
+      expect((await alice.call("/categories/bulk-apply", "POST", { token: preview.token })).status).toBe(409);
+    } finally { close(); }
+  });
+
+  it("rejects stale operations atomically and expires unapplied previews", async () => {
+    const { alice, close } = fixture(backend);
+    try {
+      for (let index = 0; index < 2; index++) await alice.call("/transactions/manual", "POST", input);
+      const [first, second] = await alice.storage.transactions.listVerified();
+      const cue = { kind: "expense" as const, note: input.note };
+      const bulk = { ...cue, categoryId: TRANSPORT };
+      const stale = await (await alice.call("/categories/bulk-preview", "POST", bulk)).json();
+      await alice.call(`/transactions/${first.id}`, "PATCH", { ...input, amountToman: 99 });
+      expect((await alice.call("/categories/bulk-apply", "POST", { token: stale.token })).status).toBe(409);
+      expect((await alice.storage.transactions.listVerified()).every((item) => item.categoryId === null)).toBe(true);
+
+      const expired = await alice.storage.transactions.categoryBulk.preview(cue, TRANSPORT, Date.now() - 3_600_000);
+      expect((await alice.call("/categories/bulk-apply", "POST", { token: expired.token })).status).toBe(409);
+
+      const fresh = await (await alice.call("/categories/bulk-preview", "POST", bulk)).json();
+      expect((await alice.call("/categories/bulk-apply", "POST", { token: fresh.token })).status).toBe(200);
+      await alice.call(`/transactions/${first.id}/category`, "PATCH", { categoryId: FOOD });
+      expect((await alice.call("/categories/bulk-undo", "POST", { token: fresh.token })).status).toBe(409);
+      const after = await alice.storage.transactions.listVerified();
+      expect(after.find((item) => item.id === first.id)).toMatchObject({ categoryId: FOOD, amountRial: 990 });
+      expect(after.find((item) => item.id === second.id)).toMatchObject({ categoryId: TRANSPORT });
+    } finally { close(); }
+  });
+
   it("writes only the owner's verified category and records changes once", async () => {
     const { alice, bob, close, sqlite } = fixture(backend);
     try {

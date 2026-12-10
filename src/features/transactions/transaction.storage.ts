@@ -1,5 +1,7 @@
 import type { Transaction, TransactionKind } from "../../../shared/contracts/transaction";
 import type { TransferLink } from "../../../shared/contracts/accounts";
+import type { CategoryCue } from "../../../shared/contracts/category";
+import type { BulkAction, BulkOperation, BulkPreview } from "../categories/category.bulk";
 
 // A new imported draft, after deterministic parsing. The caller supplies the
 // `fingerprint`; the adapter's contract is that a draft whose fingerprint is
@@ -68,6 +70,12 @@ export type VerifiedPage = { limit: number; after?: { occurredAt: string; id: st
 
 export type DraftWriteResult = { status: "created"; id: string } | { status: "duplicate" };
 
+export interface CategoryBulkStorage {
+  get(token: string): Promise<BulkOperation | null>;
+  preview(cue: CategoryCue, categoryId: string, now: number): Promise<BulkPreview>;
+  transition(operation: BulkOperation, action: BulkAction, now: number): Promise<boolean>;
+}
+
 // Transaction persistence seam. The D1 and in-memory adapters both uphold this
 // contract: `createDraft` deduplicates by fingerprint, `verify` and `reject`
 // act only on a `needs_review` draft and report whether they matched, and
@@ -79,6 +87,7 @@ export interface TransactionStorage {
   matchTransfer?(link: TransferLink): Promise<boolean>;
   unlinkTransfer?(id: string): Promise<boolean>;
   attachTransferSms?(draftId: string, legId: string, accountRef: string): Promise<boolean>;
+  categoryBulk: CategoryBulkStorage;
   createDraft(draft: NewTransactionDraft): Promise<DraftWriteResult>;
   createVerified(transaction: NewVerifiedTransaction): Promise<void>;
   listDrafts(): Promise<Transaction[]>;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../../../shared/contracts/api";
-import { categoryInput, categoryPatch, categoryRuleInput, categoryTypeFor, suggestionInput } from "../../../shared/contracts/category";
+import { categoryBulkTokenInput, categoryInput, categoryPatch, categoryRuleInput, categoryTypeFor, suggestionInput } from "../../../shared/contracts/category";
 import type { TransactionKind } from "../../../shared/contracts/transaction";
 import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "../transactions/transaction.storage";
@@ -23,6 +23,29 @@ export function createCategoryRoutes(storage: CategoryStorage | undefined, trans
       return json({ enabled: !!storage, categories: (await storage?.list() ?? []).map(({ normalizedName, ...item }) => item) });
     }
     if (!storage) return null;
+    if (path === "/api/categories/bulk-preview" && method === "POST") {
+      const { categoryId, ...cue } = await parseJson(request, categoryRuleInput);
+      await assertSelectableCategory(storage, categoryId, cue.kind);
+      if (!eligibleNote(cue.note)) throw new ApiError(400, "برای مرور گروهی یک توضیح کوتاه بدون شماره وارد کنید");
+      return json(await transactions.categoryBulk.preview(cue, categoryId, Date.now()));
+    }
+    if ((path === "/api/categories/bulk-apply" || path === "/api/categories/bulk-undo") && method === "POST") {
+      const { token } = await parseJson(request, categoryBulkTokenInput);
+      const operation = await transactions.categoryBulk.get(token);
+      if (!operation) throw new ApiError(404, "پیش‌نمایش پیدا نشد");
+      const action = path === "/api/categories/bulk-apply" ? "apply" : "undo";
+      const next = action === "apply" ? "applied" : "undone";
+      if (operation.state === next) return json({ status: next });
+      if (action === "apply") {
+        const target = (await storage.list()).find((category) => category.id === operation.categoryId);
+        if (!target || target.archived || target.type !== categoryTypeFor(operation.kind)) {
+          throw new ApiError(409, "دسته از زمان پیش‌نمایش تغییر کرده است");
+        }
+      }
+      const changed = await transactions.categoryBulk.transition(operation, action, Date.now());
+      if (!changed) throw new ApiError(409, "تراکنش‌ها تغییر کرده‌اند یا مهلت اقدام گذشته است");
+      return json({ status: next });
+    }
     if (path === "/api/categories" && method === "POST") {
       const input = await parseJson(request, categoryInput);
       const parentId = input.parentId ?? null;
