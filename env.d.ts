@@ -2,6 +2,7 @@
 
 interface Env {
   CASHFLOW_FORECAST?: string;
+  FEATURE_CATEGORIES?: string;
   DB: D1Database;
   ASSETS: Fetcher;
   GOOGLE_API_KEY?: string;

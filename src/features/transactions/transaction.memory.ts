@@ -1,6 +1,7 @@
 import type { TransferLink } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { transferSmsMatches } from "../accounts/transfer-evidence";
+import { categoryTypeFor } from "../../../shared/contracts/category";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
 type Record = { transaction: Transaction; fingerprint: string | null; createdAt: string };
@@ -13,6 +14,19 @@ function compareVerified(a: Transaction, b: Transaction) {
   const byTime = b.occurredAt.localeCompare(a.occurredAt);
   if (byTime !== 0) return byTime;
   return b.id < a.id ? -1 : b.id > a.id ? 1 : 0;
+}
+
+function assignment(categoryId: string | null | undefined) {
+  if (categoryId === undefined) return {};
+  return { categoryId, categorySource: "manual" as const, categoryAssignedAt: new Date().toISOString() };
+}
+
+function correctedCategory(current: Transaction, kind: Transaction["kind"], categoryId: string | null | undefined) {
+  if (categoryId !== undefined) return assignment(categoryId);
+  if (current.categoryId && categoryTypeFor(current.kind) !== categoryTypeFor(kind)) {
+    return assignment(null);
+  }
+  return {};
 }
 
 // In-memory adapter behind the transaction persistence seam, used by the Vite
@@ -46,6 +60,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         bankDescription: input.bankDescription ?? null,
         userNote: input.userNote,
         categoryId: input.categoryId ?? null,
+        ...assignment(input.categoryId),
         originalMessage: input.originalMessage ?? null,
       };
       records.set(input.id, toRecord(transaction, input.createdAt));
@@ -142,6 +157,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         occurredAt: correction.occurredAt ?? record.transaction.occurredAt,
         ...(correction.accountRef !== undefined ? { accountRef: correction.accountRef } : {}),
         status: "verified",
+        ...correctedCategory(record.transaction, correction.kind, correction.categoryId),
       };
       return true;
     },
@@ -155,7 +171,8 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;
       const current = record.transaction;
-      const updated = { ...current, ...correction };
+      const { categoryId, ...fields } = correction;
+      const updated = { ...current, ...fields, ...correctedCategory(current, fields.kind, categoryId) };
       if (current.kind !== updated.kind || current.amountRial !== updated.amountRial ||
           current.accountRef !== updated.accountRef || current.occurredAt !== updated.occurredAt) {
         unlinkForTransaction(id);
@@ -164,6 +181,18 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         });
       }
       record.transaction = updated;
+      return true;
+    },
+    getVerifiedKind: async (id) => {
+      const current = records.get(id)?.transaction;
+      return current?.status === "verified" ? current.kind : null;
+    },
+    setVerifiedCategory: async (id, expectedKind, categoryId) => {
+      const record = records.get(id);
+      if (!record || record.transaction.status !== "verified" || record.transaction.kind !== expectedKind) return false;
+      if (record.transaction.categoryId !== categoryId || record.transaction.categorySource !== "manual") {
+        record.transaction = { ...record.transaction, ...assignment(categoryId) };
+      }
       return true;
     },
     deleteVerified: async (id) => {

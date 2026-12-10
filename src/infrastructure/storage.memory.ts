@@ -2,6 +2,7 @@ import type { Transaction } from "../../shared/contracts/transaction";
 import { createMemoryAccountStorage } from "../features/accounts/accounts.memory";
 import { createMemoryChatStorage } from "../features/chat/chat.memory";
 import { createMemoryForecastStorage } from "../features/forecast/storage";
+import { createMemoryCategoryStorage } from "../features/categories/category.memory";
 import { createMemoryTransactionStorage } from "../features/transactions/transaction.memory";
 import type { Storage } from "./storage";
 
@@ -12,6 +13,7 @@ export function createMemoryStorage(userId: string, seed: Transaction[] = []): S
     forecast: createMemoryForecastStorage(),
     accounts: createMemoryAccountStorage(),
     chat: createMemoryChatStorage(userId),
+    categories: createMemoryCategoryStorage(userId),
     transactions: createMemoryTransactionStorage(userId, seed),
   };
 }

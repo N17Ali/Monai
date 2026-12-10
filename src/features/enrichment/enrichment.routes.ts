@@ -2,11 +2,13 @@ import { enrichmentUpdateSchema } from "../../../shared/contracts/transaction";
 import { tomanToRial } from "../../../shared/money";
 import { json, parseJson } from "../../shared/http";
 import { requireActiveAccount, type AccountStorage } from "../accounts/accounts.storage";
+import { assertSelectableCategory } from "../categories/category.routes";
+import type { CategoryStorage } from "../categories/category.storage";
 import type { TransactionStorage } from "../transactions/transaction.storage";
 
 // Enrichment HTTP module. Verification and rejection act only on a draft still
 // in `needs_review`; a miss is a 404, never a false success.
-export function createEnrichmentRoutes(storage: TransactionStorage, accounts?: AccountStorage) {
+export function createEnrichmentRoutes(storage: TransactionStorage, accounts?: AccountStorage, categories?: CategoryStorage) {
   return async function enrichmentRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/enrichment" && request.method === "GET") {
       const drafts = await storage.listDrafts();
@@ -16,10 +18,12 @@ export function createEnrichmentRoutes(storage: TransactionStorage, accounts?: A
     if (match && request.method === "POST") {
       const input = await parseJson(request, enrichmentUpdateSchema);
       await requireActiveAccount(accounts, input.accountRef);
+      await assertSelectableCategory(categories, input.categoryId, input.kind);
       const found = await storage.verify(match[1], {
         kind: input.kind,
         amountRial: tomanToRial(input.amountToman),
         userNote: input.note,
+        categoryId: input.categoryId,
         occurredAt: input.occurredAt && new Date(input.occurredAt).toISOString(),
         ...(input.accountRef !== undefined ? { accountRef: input.accountRef } : {}),
       });

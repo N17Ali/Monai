@@ -1,15 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Calendar, TimePicker } from "@jalali-js/react";
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { kindLabels, type EditableTransactionKind } from "@shared/contracts/transaction";
+import { categoryTypeFor } from "@shared/contracts/category";
 import { jalaliToIso, nowJalaliTehran } from "@shared/parsing/jalali";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AccountSelect } from "@/features/accounts/account-select";
+import { CategoryPicker } from "@/features/categories/category-picker";
 
 const kinds = ["expense", "income", "transfer_out", "transfer_in"] as const;
 const amountFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -54,6 +56,7 @@ const formSchema = z.object({
   amountToman: z.number().positive("مبلغ باید بیشتر از صفر باشد"),
   occurredAt: z.custom<PickedDateTime>((value) => value != null, "تاریخ را وارد کنید"),
   note: z.string().trim().max(300),
+  categoryId: z.string().nullable().optional(),
 });
 
 export type TransactionFormValues = z.infer<typeof formSchema>;
@@ -63,6 +66,7 @@ export type TransactionFormSubmit = {
   amountToman: number;
   occurredAt: string;
   note: string;
+  categoryId?: string | null;
 };
 
 export function transactionFormDate(iso: string): PickedDateTime {
@@ -75,15 +79,16 @@ export function newTransactionFormValues(): TransactionFormValues {
   return { kind: "expense", amountToman: 0, occurredAt: { year: now.jy, month: now.jm, day: now.jd, hour: now.hour, minute: now.minute }, note: "" };
 }
 
-export function TransactionForm({ defaultValues, resetKey, pending, submitLabel, onSubmit }: {
+export function TransactionForm({ defaultValues, resetKey, pending, submitLabel, onSubmit, onCategoryOnlySubmit }: {
   defaultValues: TransactionFormValues;
   resetKey: string;
   pending: boolean;
   submitLabel: string;
   onSubmit: (values: TransactionFormSubmit) => void;
+  onCategoryOnlySubmit?: (categoryId: string | null) => void;
 }) {
   const form = useForm<TransactionFormValues>({ resolver: zodResolver(formSchema), defaultValues });
-  const submit = form.handleSubmit((values) => {
+  const submitFullForm = form.handleSubmit((values) => {
     const picked = values.occurredAt;
     onSubmit({
       kind: values.kind,
@@ -91,8 +96,20 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
       occurredAt: jalaliToIso(picked.year, picked.month, picked.day, picked.hour, picked.minute),
       note: values.note,
       ...(form.formState.dirtyFields.accountRef ? { accountRef: values.accountRef } : {}),
+      categoryId: form.getFieldState("categoryId").isDirty ? values.categoryId : undefined,
     });
   });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    const categoryId = form.getFieldState("categoryId").isDirty ? form.getValues("categoryId") : undefined;
+    if (categoryId !== undefined && onCategoryOnlySubmit &&
+      !form.getFieldState("kind").isDirty && !form.getFieldState("amountToman").isDirty &&
+      !form.getFieldState("occurredAt").isDirty && !form.getFieldState("note").isDirty && !form.getFieldState("accountRef").isDirty) {
+      event.preventDefault();
+      onCategoryOnlySubmit(categoryId);
+      return;
+    }
+    void submitFullForm(event);
+  }
 
   return <form aria-busy={pending} className="mt-5" onSubmit={submit}>
     <fieldset className="space-y-4 disabled:opacity-70" disabled={pending}>
@@ -100,7 +117,12 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
     <Controller name="kind" control={form.control} render={({ field }) => <fieldset>
       <legend className="mb-2 text-sm font-medium">نوع تراکنش</legend>
       <div className="grid grid-cols-2 gap-2">
-        {kinds.map((kind) => <button aria-pressed={field.value === kind} className={`min-h-12 rounded-lg border ${field.value === kind ? "border-primary bg-primary-soft text-primary" : "border-border"}`} key={kind} type="button" onClick={() => field.onChange(kind)}>{field.value === kind ? "✓ " : ""}{kindLabels[kind]}</button>)}
+        {kinds.map((kind) => <button aria-pressed={field.value === kind} className={`min-h-12 rounded-lg border ${field.value === kind ? "border-primary bg-primary-soft text-primary" : "border-border"}`} key={kind} type="button" onClick={() => {
+          if (categoryTypeFor(field.value) !== categoryTypeFor(kind) && form.getValues("categoryId")) {
+            form.setValue("categoryId", null, { shouldDirty: true });
+          }
+          field.onChange(kind);
+        }}>{field.value === kind ? "✓ " : ""}{kindLabels[kind]}</button>)}
       </div>
     </fieldset>} />
     <Controller name="amountToman" control={form.control} render={({ field }) => <label className="block text-sm font-medium">مبلغ به تومان
@@ -115,6 +137,9 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
     <label className="block text-sm font-medium">توضیح
       <Textarea className="mt-2 min-h-20" {...form.register("note")} />
     </label>
+    <Controller name="categoryId" control={form.control} render={({ field }) =>
+      <CategoryPicker kind={form.watch("kind")} note={form.watch("note")} value={field.value} onChange={field.onChange} />
+    } />
     <Button className="w-full" type="submit">{pending ? "در حال ذخیره..." : submitLabel}</Button>
     </fieldset>
   </form>;

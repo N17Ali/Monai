@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import type { Database } from "../../infrastructure/db/client";
 import { transactions, transferLinks, type TransactionRow } from "../../infrastructure/db/schema";
@@ -22,8 +22,15 @@ function toTransaction(row: TransactionRow): Transaction {
     bankDescription: row.bankDescription,
     userNote: row.userNote,
     categoryId: row.categoryId,
+    categorySource: row.categorySource,
+    categoryAssignedAt: row.categoryAssignedAt,
     originalMessage: row.originalMessage,
   };
+}
+
+function assignment(categoryId: string | null | undefined) {
+  if (categoryId === undefined) return {};
+  return { categoryId, categorySource: "manual" as const, categoryAssignedAt: new Date().toISOString() };
 }
 
 function isUniqueViolation(error: unknown) {
@@ -36,11 +43,13 @@ function isUniqueViolation(error: unknown) {
 export function createD1TransactionStorage(db: Database, userId: string): TransactionStorage {
   const insertVerified = (transaction: NewVerifiedTransaction) => db.insert(transactions).values({
     ...transaction,
+    ...assignment(transaction.categoryId),
     userId,
     status: "verified",
   });
   const ownedTransfer = (id: string) => and(eq(transferLinks.userId, userId), eq(transferLinks.id, id));
 
+  const verifiedById = (id: string) => and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified"));
   return {
     createTransfer: async (link, [out, incoming, ...fees]) => {
       await db.batch([insertVerified(out), insertVerified(incoming), ...fees.map(insertVerified), db.insert(transferLinks).values({ ...link, userId })]);
@@ -127,6 +136,7 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         userNote: correction.userNote,
         status: "verified",
         verifiedAt: new Date().toISOString(),
+        ...assignment(correction.categoryId),
       };
       if (correction.occurredAt != null) update.occurredAt = correction.occurredAt;
       if (correction.accountRef !== undefined) update.accountRef = correction.accountRef;
@@ -148,10 +158,34 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
     updateVerified: async (id, correction) => {
       const rows = await db
         .update(transactions)
-        .set({ ...correction })
+        .set({ ...correction, ...assignment(correction.categoryId) })
         .where(and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified")))
         .returning({ id: transactions.id });
       return rows.length > 0;
+    },
+    getVerifiedKind: async (id) => {
+      const [row] = await db.select({ kind: transactions.kind }).from(transactions).where(verifiedById(id)).limit(1);
+      return (row?.kind as Transaction["kind"] | undefined) ?? null;
+    },
+    setVerifiedCategory: async (id, expectedKind, categoryId) => {
+      const now = new Date().toISOString();
+      try {
+        const rows = await db.update(transactions)
+          .set({
+            categoryId,
+            categorySource: "manual",
+            categoryAssignedAt: sql`case when ${transactions.categoryId} is ${categoryId} and ${transactions.categorySource} = 'manual'
+              then ${transactions.categoryAssignedAt} else ${now} end`,
+          })
+          .where(and(verifiedById(id), eq(transactions.kind, expectedKind)))
+          .returning({ id: transactions.id });
+        return rows.length > 0;
+      } catch (error) {
+        // The category can be archived between the application check and the write.
+        const cause = error instanceof Error ? error.cause : null;
+        if ([error, cause].some((item) => item instanceof Error && item.message.includes("invalid_transaction_category"))) return false;
+        throw error;
+      }
     },
     deleteVerified: async (id) => {
       const rows = await db

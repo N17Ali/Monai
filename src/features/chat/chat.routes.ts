@@ -1,6 +1,7 @@
 import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type ToolSet, type UIMessage } from "ai";
 import { z } from "zod";
 import { forecastDaySchema, type ForecastResult } from "../../../shared/contracts/forecast";
+import type { Category } from "../../../shared/contracts/category";
 import type { TransferLink } from "../../../shared/contracts/accounts";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../../../shared/contracts/ai-widget";
@@ -14,7 +15,7 @@ import { createMemoryChatAdmission, type ChatAdmission } from "./chat.admission"
 import type { ChatStorage } from "./chat.storage";
 import { createAccountBalancesTool, createTransactionItemsTool } from "./financial-context";
 import { buildSystemPrompt } from "./system-prompt";
-import { createListNotesTool, createSummarizeTool } from "./summary";
+import { createListCategoriesTool, createListNotesTool, createSummarizeTool } from "./summary";
 import { createFinancialWidgetTool } from "./widgets/financial-widget";
 
 export type ChatModelFactory = (apiKey: string) => Parameters<typeof streamText>[0]["model"];
@@ -34,6 +35,7 @@ export function createChatRoutes(options: {
   config: ChatConfig;
   loadVerifiedTransactions: () => Promise<Transaction[]>;
   accounts?: AccountStorage;
+  loadCategories?: () => Promise<Category[]>;
   loadTransferLinks?: () => Promise<TransferLink[]>;
   getForecast?: (until?: string | null) => Promise<ForecastResult>;
 }) {
@@ -85,19 +87,20 @@ export function createChatRoutes(options: {
         }))
         .filter((message) => message.parts.length > 0);
       const messages = [...history, current];
-      const [verified, accounts, snapshots, links] = await Promise.all([
-        loadVerifiedTransactions(), options.accounts?.list(), options.accounts?.listSnapshots(), options.loadTransferLinks?.(),
+      const [verified, accounts, snapshots, links, categories] = await Promise.all([
+        loadVerifiedTransactions(), options.accounts?.list(), options.accounts?.listSnapshots(), options.loadTransferLinks?.(), options.loadCategories?.(),
       ]);
       const projection = accounts?.length ? projectAccounts(accounts, snapshots ?? [], withLegacyBalances(verified)) : undefined;
       const linked = new Set(links?.flatMap((link) => [link.outTxId, link.inTxId]));
       const transactions = verified.map((item) => ({ ...item, internalTransfer: linked.has(item.id) }));
       const result = streamText({
         model: config.createChatModel(config.aiApiKey),
-        system: buildSystemPrompt() + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
+        system: buildSystemPrompt(undefined, Boolean(categories)) + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
         messages: await convertToModelMessages([...modelHistory, current]),
         tools: {
           ...forecastTools(options.getForecast),
-          summarize_transactions: createSummarizeTool(transactions),
+          summarize_transactions: createSummarizeTool(transactions, categories),
+          ...(categories ? { list_categories: createListCategoriesTool(categories) } : {}),
           list_notes: createListNotesTool(transactions),
           list_transaction_items: createTransactionItemsTool(transactions),
           get_account_balances: createAccountBalancesTool(transactions, projection),

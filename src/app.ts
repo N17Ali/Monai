@@ -2,6 +2,7 @@ import { createAccountRoutes } from "./features/accounts/accounts.routes";
 import { createTransferRoutes } from "./features/accounts/transfers.routes";
 import { createTransferEvidenceRoutes } from "./features/accounts/transfer-evidence.routes";
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
+import { createCategoryRoutes } from "./features/categories/category.routes";
 import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes";
 import { createForecastModule } from "./features/forecast/routes";
 import { createImportRoutes } from "./features/imports/import.routes";
@@ -14,6 +15,7 @@ export type AppOptions = {
   forecastClock?: () => Date;
   storage: Storage;
   config: ChatConfig;
+  categoriesEnabled?: boolean;
 };
 
 // The API's single seam. The Worker adapter and the Vite bridge both call the
@@ -27,16 +29,19 @@ export function createApp(options: AppOptions) {
   const accountRoutes = storage.accounts && createAccountRoutes(storage.accounts, storage.transactions);
   const transferRoutes = storage.accounts && createTransferRoutes(storage.accounts, storage.transactions);
   const transferEvidenceRoutes = storage.accounts && createTransferEvidenceRoutes(storage.accounts, storage.transactions);
+  const categories = options.categoriesEnabled === false ? undefined : storage.categories;
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
     getForecast: forecast?.getForecast,
+    loadCategories: categories ? () => categories.list() : undefined,
     accounts: storage.accounts,
     loadTransferLinks: storage.transactions.listTransferLinks,
   });
-  const transactionRoutes = createTransactionRoutes(storage.transactions, storage.accounts);
-  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions, storage.accounts);
+  const transactionRoutes = createTransactionRoutes(storage.transactions, storage.accounts, categories);
+  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions, storage.accounts, categories);
+  const categoryRoutes = createCategoryRoutes(categories, storage.transactions);
   const importRoutes = createImportRoutes(storage.transactions);
 
   async function route(request: Request): Promise<Response> {
@@ -52,6 +57,7 @@ export function createApp(options: AppOptions) {
         (await transferEvidenceRoutes?.(request, path)) ??
         (await transactionRoutes(request, path)) ??
         (await enrichmentRoutes(request, path)) ??
+        (await categoryRoutes(request, path)) ??
         (await importRoutes(request, path)) ??
         json({ error: "مسیر پیدا نشد" }, { status: 404 })
       );

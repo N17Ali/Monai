@@ -39,8 +39,10 @@ export function transactionsInfiniteQuery(limit = TRANSACTIONS_PAGE_SIZE) {
 export function useUpdateTransaction() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...values }: { id: string } & VerifiedTransactionUpdateInput) =>
-      api(`/api/transactions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(values) }),
+    mutationFn: ({ id, ...values }: { id: string } & (VerifiedTransactionUpdateInput | { categoryId: string | null })) => {
+      const path = `/api/transactions/${encodeURIComponent(id)}${"kind" in values ? "" : "/category"}`;
+      return api(path, { method: "PATCH", body: JSON.stringify(values) });
+    },
     onSuccess: async () => {
       await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey })]);
       toast.success("تراکنش ویرایش شد");

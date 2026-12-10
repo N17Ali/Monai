@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transaction } from "@shared/contracts/transaction";
@@ -11,6 +11,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/shared/api/client", () => ({
   api: (path: string) => {
+    if (path === "/api/categories") return Promise.resolve({
+      enabled: true,
+      categories: [{ id: "food", parentId: null, name: "خوراک", type: "expense", archived: false }],
+    });
     const cursor = new URLSearchParams(path.split("?")[1] ?? "").get("cursor");
     const page = cursor ? state.pages[Number(cursor)] : state.pages[0];
     return Promise.resolve(page ?? { transactions: [], nextCursor: null });
@@ -18,6 +22,7 @@ vi.mock("@/shared/api/client", () => ({
 }));
 
 const { TransactionsView } = await import("@/features/transactions/transactions-view");
+const { TransactionForm, transactionFormDate } = await import("@/features/transactions/transaction-form");
 
 function transaction(overrides: Partial<Transaction>): Transaction {
   return {
@@ -61,6 +66,33 @@ afterEach(() => {
 });
 
 describe("transactions view", () => {
+  it("uses the category-only submit when the rest of the form is untouched", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const fullSubmit = vi.fn();
+    const categorySubmit = vi.fn();
+    render(<QueryClientProvider client={queryClient}>
+      <TransactionForm
+        defaultValues={{ kind: "expense", amountToman: 0, occurredAt: transactionFormDate("2026-12-10T07:00:38.420Z"), note: "", categoryId: null }}
+        resetKey="example"
+        pending={false}
+        submitLabel="ذخیره تغییرات"
+        onSubmit={fullSubmit}
+        onCategoryOnlySubmit={categorySubmit}
+      />
+    </QueryClientProvider>);
+    const picker = await screen.findByRole("combobox", { name: "دسته تراکنش" });
+    fireEvent.change(picker, { target: { value: "food" } });
+    fireEvent.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
+    await waitFor(() => expect(categorySubmit).toHaveBeenCalledWith("food"));
+    expect(fullSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "مبلغ به تومان" }), { target: { value: "10" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "توضیح" }), { target: { value: "یادداشت جدید" } });
+    fireEvent.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
+    await waitFor(() => expect(fullSubmit).toHaveBeenCalledWith(expect.objectContaining({ note: "یادداشت جدید", categoryId: "food" })));
+    expect(categorySubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the bank account number as a second line on cards that have one", async () => {
     state.pages = [{
       transactions: [
