@@ -1,8 +1,9 @@
-import { Component, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { type AiWidget } from "@shared/contracts/ai-widget";
-import { rialToToman } from "@shared/money";
+import { previewBalanceAfterPurchase, type AiWidget } from "@shared/contracts/ai-widget";
+import { rialToToman, tomanToRial } from "@shared/money";
 import { formatJalaliDateTime } from "@shared/parsing/jalali";
+import { normalizeDigits } from "@shared/parsing/sms";
 
 const colors = ["var(--color-primary)", "var(--color-income)", "var(--color-expense)", "var(--color-muted-foreground)"];
 const numbers = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
@@ -38,9 +39,9 @@ function WidgetChart({ widget }: { widget: SeriesWidget }) {
   const y = <YAxis tick={{ fontSize: 11 }} tickFormatter={(value: number) => numbers.format(rialToToman(value))} width={62} />;
   const grid = <CartesianGrid opacity={0.2} vertical={false} />;
   const hover = <Tooltip formatter={tooltip} />;
-  const chart = widget.type === "line" ? (
+  const chart = widget.type === "line" || widget.type === "forecast" ? (
     <LineChart data={rows}>{grid}{x}{y}{hover}{widget.series.map(({ key, label }, index) => (
-      <Line connectNulls={false} dataKey={key} isAnimationActive={false} key={key} name={label} stroke={colors[index]} strokeWidth={2} />
+      <Line connectNulls={false} dataKey={key} isAnimationActive={false} key={key} name={label} stroke={colors[index]} strokeDasharray={widget.type === "forecast" && index ? "4 4" : undefined} strokeWidth={2} />
     ))}</LineChart>
   ) : widget.type === "donut" ? (
     <PieChart>{hover}<Pie data={rows} dataKey={widget.series[0].key} innerRadius="45%" isAnimationActive={false} nameKey="label" outerRadius="80%">
@@ -67,14 +68,35 @@ class WidgetErrorBoundary extends Component<{ children: ReactNode }, { failed: b
 }
 
 export function FinancialWidget({ widget, onRefresh }: { widget: AiWidget; onRefresh?: () => void }) {
+  const [purchase, setPurchase] = useState("");
+  const text = normalizeDigits(purchase).trim();
+  const purchaseRial = /^(?:\d{1,12})(?:[.٫]\d)?$/.test(text) ? tomanToRial(Number(text.replace("٫", "."))) : 0;
+  const preview = widget.type === "forecast" && purchaseRial > 0 ? {
+    ...widget,
+    series: [...widget.series, { key: "after_purchase", label: "مانده پس از خرید فرضی" }],
+    points: widget.points.map((point) => ({
+      ...point, values: [...point.values, previewBalanceAfterPurchase(point.values[0], purchaseRial)],
+    })),
+  } : widget;
   return (
     <figure className="m-0 min-w-0 space-y-3 rounded-lg border border-border bg-background p-3" data-testid="financial-widget" dir="rtl">
       <figcaption className="font-semibold">{widget.title}</figcaption>
-      {widget.type === "metric" ? <p className="text-xl font-semibold tabular-nums">{amount(widget.value)}</p> : widget.type === "table" ? (
-        <WidgetTable widget={widget} />
+      {preview.type === "metric" ? <p className="text-xl font-semibold tabular-nums">{amount(preview.value)}</p> : preview.type === "table" ? (
+        <WidgetTable widget={preview} />
       ) : <>
-        <WidgetErrorBoundary><WidgetChart widget={widget} /></WidgetErrorBoundary>
-        <details><summary className="cursor-pointer text-sm">جدول داده‌ها</summary><WidgetTable widget={widget} /></details>
+        {widget.type === "forecast" && <div className="space-y-2">
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <dt>قابل‌مصرف در این افق</dt><dd>{amount(widget.safeToSpendRial)}</dd>
+            <dt>سقف روزانه</dt><dd>{amount(widget.safeDailyRial)}</dd>
+            <dt>کیفیت داده</dt><dd>{{ known: "دادهٔ کافی", provisional: "موقت", unavailable: "در دسترس نیست" }[widget.quality]}</dd>
+          </dl>
+          {widget.quality !== "unavailable" && <label className="flex flex-wrap items-center gap-2 text-sm">
+            مبلغ خرید فرضی امروز (تومان)
+            <input aria-invalid={Boolean(text && !purchaseRial && !/^0+(?:[.٫]0)?$/.test(text))} className="min-w-0 max-w-full rounded border border-border bg-background px-2 py-1" inputMode="decimal" maxLength={14} onChange={(event) => setPurchase(event.target.value)} type="text" value={purchase} />
+          </label>}
+        </div>}
+        <WidgetErrorBoundary><WidgetChart widget={preview} /></WidgetErrorBoundary>
+        <details><summary className="cursor-pointer text-sm">جدول داده‌ها</summary><WidgetTable widget={preview} /></details>
       </>}
       {widget.warnings.map((warning) => <p className="text-xs text-muted-foreground" key={warning}>{persian(warning)}</p>)}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

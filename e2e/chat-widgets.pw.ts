@@ -28,3 +28,29 @@ test("renders a widget-only snapshot after reload with an accessible table at 32
   await expect(table.getByText("۱٬۰۰۰ تومان")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test("previews a Persian-digit purchase without sending a mutation", async ({ page }) => {
+  const mutations: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/") && request.method() !== "GET") mutations.push(request.url());
+  });
+  await page.route(/\/api\/chat\/messages(?:\?.*)?$/, (route) => route.fulfill({ json: { messages: [
+    { id: "a1", role: "assistant", parts: [{ type: "tool-present_financial_data", toolCallId: "t1", state: "output-available", output: {
+      summary: output.summary,
+      widget: {
+        ...output.widget, type: "forecast", title: "پیش‌بینی جریان نقدی", quality: "provisional",
+        safeDailyRial: 300, safeToSpendRial: 900, reserveRial: 200,
+        series: [...output.widget.series, { key: "reserve", label: "ذخیره" }],
+        points: output.widget.points.map(({ label, values }) => ({ label, values: [...values, 200] })),
+      },
+    } }] },
+  ] } }));
+  await page.goto("/?view=chat");
+  const widget = page.getByTestId("financial-widget");
+  await widget.getByLabel("مبلغ خرید فرضی امروز (تومان)").fill("۱۰۰");
+  await widget.getByText("جدول داده‌ها").click();
+  const table = widget.getByRole("table");
+  await expect(table.getByRole("columnheader", { name: "مانده پس از خرید فرضی" })).toBeVisible();
+  await expect(table.getByText("۸۰۰ تومان")).toBeVisible();
+  expect(mutations).toEqual([]);
+});

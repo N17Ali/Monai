@@ -6,7 +6,7 @@ import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../shared/contract
 import type { Transaction } from "../shared/contracts/transaction";
 import { jalaliToIso } from "../shared/parsing/jalali";
 import { createApp } from "../src/app";
-import { buildFinancialWidget } from "../src/features/chat/widgets/financial-widget";
+import { buildFinancialWidget, createFinancialWidgetTool } from "../src/features/chat/widgets/financial-widget";
 import { createMemoryStorage } from "../src/infrastructure/storage.memory";
 
 const range = { fromJalali: "1405/01/02", toJalali: "1405/01/04" };
@@ -18,6 +18,47 @@ const transaction = (id: string, day: number, amountRial: number, details: Parti
 });
 
 describe("server financial presentation", () => {
+  it("breaks down scoped categories and keeps an explicit unclassified remainder", () => {
+    const entries = [
+      transaction("categorized", 2, 1001, { categoryId: "food" }),
+      transaction("unknown", 3, 202, { categoryId: "outside-scope" }),
+      transaction("uncategorized", 4, 17),
+    ];
+    const result = buildFinancialWidget(entries, { ...spending, groupBy: "category" }, undefined, {
+      categories: [{ id: "food", name: "خوراک" }],
+    });
+    expect(result.summary.totalRial).toBe(1220);
+    expect(result.widget).toMatchObject({ points: [{ label: "خوراک", values: [1001] }, { label: "دسته‌بندی‌نشده", values: [219] }] });
+    expect(buildFinancialWidget(entries, { ...spending, groupBy: "category" }).widget).toBeNull();
+  });
+
+  it("keeps balances from the injected ledger, including incomplete most recent evidence", () => {
+    const entries = [transaction("sms", 4, 100, { balanceAfterRial: 900 })];
+    const result = buildFinancialWidget(entries, { ...range, mode: "balance" }, undefined, {
+      getBalanceHistory: () => [{ date: "1405/01/02", totalRial: 1100 }, { date: "1405/01/04", totalRial: null }],
+    });
+    expect(result.summary.totalRial).toBeNull();
+    expect(result.widget).toMatchObject({ points: [
+      { label: "1405/01/02", values: [1100] }, { label: "1405/01/03", values: [null] }, { label: "1405/01/04", values: [null] },
+    ] });
+  });
+
+  it("passes the read-only date to the forecast source and preserves uncertainty", async () => {
+    const tool = createFinancialWidgetTool([], { getForecast: async (until) => {
+      expect(until).toBe(range.toJalali);
+      return {
+        asOf: "2026-03-22T00:00:00.000Z", dataQuality: "provisional", safeToSpendRial: null,
+        safeDailyRial: null, reserveRial: 200,
+        days: [{ day: range.fromJalali, projectedBalanceRial: null }, { day: range.toJalali, projectedBalanceRial: 1000 }],
+        assumptions: ["ذخیره ثابت است"], warnings: ["مانده کامل نیست"],
+      };
+    } });
+    const result = await tool.execute!({ mode: "forecast", until: range.toJalali }, { toolCallId: "t1", messages: [] });
+    expect(result).toMatchObject({ summary: { totalRial: null, quality: "provisional", reserveRial: 200 }, widget: {
+      type: "forecast", safeToSpendRial: null, points: [{ values: [null, 200] }, { values: [1000, 200] }],
+    } });
+  });
+
   it("reconciles chart groups with the same verified total and ignores drafts and transfers", () => {
     const result = buildFinancialWidget([
       transaction("expense", 2, 1001), transaction("fee", 3, 202, { kind: "fee" }),

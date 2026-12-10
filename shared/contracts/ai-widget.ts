@@ -25,6 +25,11 @@ export const aiWidgetSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.enum(["bar", "line", "comparison", "donut"]), series, points: points.min(1).max(60) }),
   z.strictObject({ ...base, type: z.literal("metric"), value: money }),
   z.strictObject({ ...base, type: z.literal("table"), series, points: points.min(1).max(30) }),
+  z.strictObject({
+    ...base, type: z.literal("forecast"), series, points: points.min(1).max(60),
+    quality: z.enum(["known", "provisional", "unavailable"]), safeToSpendRial: money,
+    safeDailyRial: money, reserveRial: z.int().nonnegative(),
+  }),
 ]).superRefine((widget, context) => {
   const fail = (message: string) => context.addIssue({ code: "custom", message });
   if (new TextEncoder().encode(JSON.stringify(widget)).length > MAX_WIDGET_BYTES) fail("Widget is too large");
@@ -46,6 +51,9 @@ export const widgetToolOutputSchema = z.strictObject({
     count: z.int().nonnegative(),
     comparisonTotalRial: money.optional(),
     deltaRial: money.optional(),
+    safeDailyRial: money.optional(),
+    reserveRial: z.int().nonnegative().optional(),
+    quality: z.enum(["known", "provisional", "unavailable"]).optional(),
     message: z.string().max(240).optional(),
   }),
   widget: aiWidgetSchema.nullable(),
@@ -53,6 +61,12 @@ export const widgetToolOutputSchema = z.strictObject({
 
 export type AiWidget = z.infer<typeof aiWidgetSchema>;
 export type WidgetToolOutput = z.infer<typeof widgetToolOutputSchema>;
+
+export function previewBalanceAfterPurchase(balance: number | null, purchaseRial: number) {
+  if (balance === null || !Number.isSafeInteger(purchaseRial) || purchaseRial < 0) return null;
+  const next = balance - purchaseRial;
+  return Number.isSafeInteger(next) ? next : null;
+}
 export type MonaiUIMessage = UIMessage<unknown, Record<string, unknown>, {
   [FINANCIAL_WIDGET_TOOL]: { input: unknown; output: WidgetToolOutput };
 } & Record<string, { input: unknown; output: unknown }>>;
