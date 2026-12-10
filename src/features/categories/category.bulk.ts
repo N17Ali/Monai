@@ -1,4 +1,5 @@
 import type { CategoryCue } from "../../../shared/contracts/category";
+import { ApiError } from "../../../shared/contracts/api";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { eligibleNote } from "./category.domain";
 
@@ -29,9 +30,11 @@ export function bulkCandidates(rows: Candidate[], cue: CategoryCue) {
   const matching = match ? rows.filter((row) =>
     row.status === "verified" && row.categoryId === null && row.kind === cue.kind && eligibleNote(row.userNote ?? "") === match) : [];
   const selected = matching.slice(0, bulkMaximum);
+  const amountRial = selected.reduce((sum, item) => sum + item.amountRial, 0);
+  if (!Number.isSafeInteger(amountRial) || amountRial < 0) throw new ApiError(400, "جمع مبلغ این پیش‌نمایش قابل نمایش نیست");
   return {
     entries: selected.map(({ id, revision }) => ({ id, revision })),
-    amountRial: selected.reduce((sum, item) => sum + item.amountRial, 0),
+    amountRial,
     truncated: matching.length > bulkMaximum || rows.length === bulkReviewWindow,
   };
 }

@@ -20,3 +20,35 @@ test("saves a category through the manual form and reads it after reload", async
     categorySource: "manual",
   });
 });
+
+test("requires explicit confirmation to apply a preview and allows undo", async ({ page }) => {
+  const note = "تمرین فلوت";
+  const created = await page.request.post("/api/transactions/manual", {
+    data: { kind: "expense", note, amountToman: 75_000, occurredAt: "2026-12-10T07:00:38.420Z" },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  const categoryOf = async () => {
+    const { transactions } = await (await page.request.get("/api/transactions")).json();
+    return transactions.find((item: { id: string }) => item.id === id)?.categoryId;
+  };
+  await page.goto("/?view=settings");
+  const review = page.getByRole("region", { name: "مرور گروهی تراکنش‌های بدون دسته" });
+  await review.getByRole("textbox", { name: "توضیح دقیق تراکنش‌ها" }).fill(note);
+  await review.getByRole("combobox", { name: "دستهٔ موردنظر" }).selectOption("default-education");
+  await review.getByRole("button", { name: "پیش‌نمایش تغییر گروهی" }).click();
+  const confirm = review.getByRole("button", { name: "تأیید و اعمال دسته" });
+  await expect(confirm).toBeVisible();
+  expect(await categoryOf()).toBeNull();
+  await review.getByRole("button", { name: "بستن پیش‌نمایش" }).click();
+  await expect(confirm).not.toBeVisible();
+  expect(await categoryOf()).toBeNull();
+  await review.getByRole("button", { name: "پیش‌نمایش تغییر گروهی" }).click();
+  await confirm.click();
+  const undo = review.getByRole("button", { name: "بازگردانی تغییر گروهی" });
+  await expect(undo).toBeVisible();
+  expect(await categoryOf()).toBe("default-education");
+  await undo.click();
+  await expect(review.getByRole("status")).toHaveText("تغییر گروهی بازگردانده شد.");
+  expect(await categoryOf()).toBeNull();
+});

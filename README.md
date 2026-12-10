@@ -47,4 +47,4 @@ bun run deploy
 
 Local development uses an in-memory Vite API adapter. Production requests are handled by `src/index.ts` and persisted through Drizzle to D1.
 
-Adaptive categorization is available in local development. Set `FEATURE_CATEGORIES=1` in the Worker environment to enable category management, suggestions, and grouping after applying migration `0008_categories.sql`. Disabling the flag preserves stored categories and assignments.
+Adaptive categorization is available in local development. Set `FEATURE_CATEGORIES=1` in the Worker environment after applying `0008_categories.sql` and `0012_category_bulk.sql`. Bulk review matches an exact normalized user note among the latest 500 verified transactions and previews up to 30 uncategorized matches. The preview and undo each expire after 10 minutes. Disabling the flag preserves stored categories and assignments.
