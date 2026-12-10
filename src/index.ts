@@ -17,6 +17,7 @@ export default {
     const app = createApp({
       cashflowForecast: env.CASHFLOW_FORECAST === "true",
       categoriesEnabled: env.FEATURE_CATEGORIES === "1",
+      accountLedgerEnabled: env.ACCOUNT_LEDGER_ENABLED !== "false",
       storage: createD1Storage(db, USER_ID),
       config: {
         aiApiKey: env.GOOGLE_API_KEY,

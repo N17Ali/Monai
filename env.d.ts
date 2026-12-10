@@ -7,4 +7,5 @@ interface Env {
   ASSETS: Fetcher;
   GOOGLE_API_KEY?: string;
   CHAT_GENUI?: string;
+  ACCOUNT_LEDGER_ENABLED?: string;
 }

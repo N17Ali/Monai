@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Account, AccountProjection, ReviewedReconciliationCase, TransferLink } from "../shared/contracts/accounts";
+import type { Account, AccountMappingCandidate, AccountMergePreview, AccountProjection, ReviewedReconciliationCase, TransferLink } from "../shared/contracts/accounts";
+import type { Transaction } from "../shared/contracts/transaction";
 import { createApp } from "../src/app";
 import { createMemoryStorage } from "../src/infrastructure/storage.memory";
 
-function setup(userId: string) {
-  const storage = createMemoryStorage(userId);
-  const app = createApp({ storage, config: {
+function setup(userId: string, seed: Transaction[] = [], accountLedgerEnabled = true) {
+  const storage = createMemoryStorage(userId, seed);
+  const app = createApp({ storage, accountLedgerEnabled, config: {
     chatHistoryLimit: 20,
     createChatModel: () => { throw new Error("Chat model is outside the account tests"); },
   } });
@@ -124,5 +125,74 @@ describe("accounts and transfers HTTP", () => {
     await send("/transactions/manual", "POST", { accountRef: account.id, kind: "expense", amountToman: 100_000, occurredAt: "2026-01-02T09:00:00.000Z", note: "" });
     expect((await list())[0]).toMatchObject({ deltaRial: -1_000_000, review: null });
     expect((await send(path, "PATCH", { ...review, status: "resolved" })).status).toBe(409);
+  });
+
+  it("archives a confirmed merge atomically, records its audit, and keeps both ledgers for history", async () => {
+    const { send, storage } = setup("account-merge");
+    const from = (await (await send("/accounts", "POST", { ...accountInput, opening: undefined })).json() as { account: Account }).account.id;
+    const to = (await (await send("/accounts", "POST", { ...accountInput, name: "Original" })).json() as { account: Account }).account.id;
+    const path = `/accounts/${from}/merge`;
+    const preview = async () => ((await (await send(`${path}/preview`, "POST", { targetAccountRef: to })).json()).preview as AccountMergePreview);
+    const first = await preview();
+    expect(first).toMatchObject({ projectedBalanceRial: 10_000_000, conflicts: [] });
+    expect((await send(path, "POST", { targetAccountRef: to, version: first.version })).status).toBe(400);
+    await send("/transactions/manual", "POST", { accountRef: from, kind: "expense", occurredAt, amountToman: 50_000, note: "" });
+    expect((await send(path, "POST", { targetAccountRef: to, version: first.version, confirmed: true })).status).toBe(409);
+    const latest = await preview();
+    expect(latest).toMatchObject({ sourceTransactionCount: 1, projectedBalanceRial: 9_500_000 });
+    const results = await Promise.all([1, 2].map(() => send(path, "POST", { targetAccountRef: to, version: latest.version, confirmed: true })));
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    const data = await (await send("/accounts?history")).json() as AccountProjection;
+    expect(data.accounts.find((account) => account.id === from)).toMatchObject({ status: "archived", mergedIntoAccountRef: to });
+    expect(data.totalRial).toBe(9_500_000);
+    expect(data.history?.at(-1)?.totalRial).toBe(9_500_000);
+    expect((await storage.transactions.listVerified())[0].accountRef).toBe(from);
+    expect((await send(`/accounts/${from}`, "PATCH", { status: "active" })).status).toBe(404);
+    expect(await (await send("/accounts/merges")).json()).toMatchObject({ merges: [
+      { sourceAccountRef: from, targetAccountRef: to, previewVersion: latest.version, sourceTransactionCount: 1 },
+    ] });
+  });
+
+  it("rejects a merge that would fold an active transfer into one account", async () => {
+    const { send } = setup("linked-account-merge");
+    const from = (await (await send("/accounts", "POST", accountInput)).json() as { account: Account }).account.id;
+    const to = (await (await send("/accounts", "POST", { ...accountInput, name: "Destination" })).json() as { account: Account }).account.id;
+    expect((await send("/transfers", "POST", { fromAccountRef: from, toAccountRef: to, occurredAt, amountRial: 500_000 })).status).toBe(201);
+    const path = `/accounts/${from}/merge`;
+    const { preview } = await (await send(`${path}/preview`, "POST", { targetAccountRef: to })).json() as { preview: AccountMergePreview };
+    expect(preview.conflicts).toContain("linked_transfer");
+    expect((await send(path, "POST", { targetAccountRef: to, version: preview.version, confirmed: true })).status).toBe(409);
+  });
+
+  it("backfills only the confirmed exact bank alias and preserves bindings with the rollback flag off", async () => {
+    const identifier = "495501112345";
+    const transaction = (id: string, bankId: string | null, accountId: string | null): Transaction => ({
+      id, source: "clipboard", status: "verified", kind: "expense", amountRial: 500_000, occurredAt,
+      sourceDateText: null, dateWasInferred: false, bankId, accountId, balanceAfterRial: null,
+      bankDescription: null, userNote: null, categoryId: null, originalMessage: null,
+    });
+    const { send, storage } = setup("legacy-aliases", [
+      transaction("blu-1", "blu", identifier), transaction("blu-2", "blu", identifier),
+      transaction("other", "mellat", identifier), transaction("unknown", "blu", null), transaction("short", "blu", "2345"),
+    ], false);
+    const { account } = await (await send("/accounts", "POST", accountInput)).json() as { account: Account };
+    const mappings = await (await send("/accounts/mappings")).json() as { candidates: AccountMappingCandidate[]; unresolvedTransactionCount: number };
+    expect(mappings.unresolvedTransactionCount).toBe(2);
+    expect(mappings.candidates).toHaveLength(2);
+    expect(JSON.stringify(mappings)).not.toContain(identifier);
+    const alias = mappings.candidates.find((item) => item.bankId === "blu")!;
+    const body = { accountRef: account.id, identifierKey: alias.identifierKey };
+    expect(await (await send("/accounts/mappings", "POST", body)).json()).toMatchObject({ assignedCount: 2 });
+    expect(await (await send("/accounts/mappings", "POST", body)).json()).toMatchObject({ assignedCount: 0 });
+    expect((await storage.transactions.listVerified()).filter((item) => item.accountRef).map((item) => item.id).sort()).toEqual(["blu-1", "blu-2"]);
+    await storage.transactions.createDraft({
+      id: "legacy-assignment", source: "clipboard", kind: "expense", amountRial: 500_000,
+      occurredAt, sourceDateText: null, dateWasInferred: false, bankId: "blu", accountId: identifier,
+      balanceAfterRial: null, originalMessage: "bank message", fingerprint: "alias-fingerprint", extractionMeta: "{}",
+    });
+    expect(await (await send("/enrichment/legacy-assignment/account-suggestion")).json()).toEqual({ accountRef: account.id });
+    expect(await (await send("/accounts?comparison")).json()).toMatchObject({
+      ledgerEnabled: false, totalRial: 9_000_000, unassignedTransactionCount: 3, comparison: { ledgerTotalRial: 9_000_000 },
+    });
   });
 });

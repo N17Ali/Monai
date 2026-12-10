@@ -88,6 +88,7 @@ export interface TransactionStorage {
   unlinkTransfer?(id: string): Promise<boolean>;
   attachTransferSms?(draftId: string, legId: string, accountRef: string): Promise<boolean>;
   categoryBulk: CategoryBulkStorage;
+  assignLegacyAccount?(bankId: string, extractedAccountId: string, accountRef: string): number;
   createDraft(draft: NewTransactionDraft): Promise<DraftWriteResult>;
   createVerified(transaction: NewVerifiedTransaction): Promise<void>;
   listDrafts(): Promise<Transaction[]>;

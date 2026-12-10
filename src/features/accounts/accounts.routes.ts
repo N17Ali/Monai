@@ -1,7 +1,7 @@
 import { createAccountSchema, createSnapshotSchema, reconciliationReviewSchema, updateAccountSchema } from "../../../shared/contracts/accounts";
 import type { Account, AccountSnapshot, ReconciliationCase } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
-import { withLegacyBalances } from "../../../shared/parsing/balance";
+import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
 import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "../transactions/transaction.storage";
 import type { AccountStorage } from "./accounts.storage";
@@ -17,16 +17,25 @@ async function caseVersion(item: ReconciliationCase, transactions: ReadonlyMap<s
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function createAccountRoutes(accounts: AccountStorage, transactions: TransactionStorage) {
+export function createAccountRoutes(accounts: AccountStorage, transactions: TransactionStorage, ledgerEnabled = true) {
   const notFound = () => json({ error: "حساب پیدا نشد" }, { status: 404 });
   const listLedger = () => Promise.all([accounts.list(), accounts.listSnapshots(), transactions.listVerified()]);
   return async function accountRoutes(request: Request, path: string): Promise<Response | null> {
     if (path === "/api/accounts" && request.method === "GET") {
       const [list, snapshots, ledger] = await listLedger();
       const observed = withLegacyBalances(ledger);
+      const options = new URL(request.url).searchParams;
+      const projection = projectAccounts(list, snapshots, observed);
       return json({
-        ...projectAccounts(list, snapshots, observed),
-        ...(new URL(request.url).searchParams.has("history") ? { history: projectAccountHistory(list, snapshots, observed) } : {}),
+        ...projection,
+        ...(!ledgerEnabled ? { ledgerEnabled } : {}),
+        ...(options.has("history") ? { history: projectAccountHistory(list, snapshots, observed) } : {}),
+        ...(options.has("comparison") ? { comparison: {
+          legacyTotalRial: summarizeBalances(observed).totalRial,
+          ledgerTotalRial: projection.totalRial,
+          unassignedTransactionCount: projection.unassignedTransactionCount,
+          incompleteAccountCount: projection.incompleteAccountIds.length,
+        } } : {}),
       });
     }
     if (path === "/api/accounts" && request.method === "POST") {
@@ -62,7 +71,7 @@ export function createAccountRoutes(accounts: AccountStorage, transactions: Tran
       if (!list.some((item) => item.id === id)) return notFound();
       const observed = withLegacyBalances(ledger);
       const byId = new Map(observed.map((item) => [item.id, item]));
-      const cases = reconcileAccount(id, snapshots, observed);
+      const cases = reconcileAccount(id, snapshots, observed, list);
       if (request.method === "PATCH") {
         const input = await parseJson(request, reconciliationReviewSchema);
         const item = cases.find((entry) => entry.fromSnapshotId === input.fromSnapshotId && entry.toSnapshotId === input.toSnapshotId);

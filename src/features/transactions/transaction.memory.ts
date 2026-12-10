@@ -92,6 +92,16 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
   }
 
   return {
+    assignLegacyAccount: (bankId, extractedAccountId, accountRef) => {
+      let updated = 0;
+      for (const { transaction } of records.values()) {
+        if (transaction.status !== "verified" || transaction.accountRef || transaction.bankId !== bankId || transaction.accountId !== extractedAccountId) continue;
+        const record = records.get(transaction.id)!;
+        record.transaction = { ...transaction, accountRef };
+        updated++;
+      }
+      return updated;
+    },
     createTransfer: async (link, legs) => {
       if (legs.some((leg) => records.has(leg.id))) throw new Error("Duplicate transfer transaction id");
       for (const leg of legs) createVerified(leg);

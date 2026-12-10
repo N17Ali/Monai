@@ -48,6 +48,7 @@ export function devApi(options: { aiApiKey?: string; chatGenui?: boolean; iosSho
       const loopback = host === "127.0.0.1" || host === "localhost";
       const app = createApp({
         cashflowForecast: true,
+        accountLedgerEnabled: process.env.ACCOUNT_LEDGER_ENABLED !== "false",
         storage,
         config: { aiApiKey: options.aiApiKey, chatGenui: options.chatGenui, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
         iosShortcutCapture: options.iosShortcutCapture && loopback ? {

@@ -16,7 +16,7 @@ export function Home({ onCapture, onEnrichment, onTransactions }: HomeProps) {
   const transactions = transactionData?.transactions ?? [];
   const pendingCount = drafts?.count ?? 0;
   const { data: ledger } = useQuery(accountHistoryQuery);
-  const configured = !!ledger?.accounts?.length;
+  const configured = ledger?.ledgerEnabled !== false && !!ledger?.accounts?.length;
   const flow = configured ? balanceFlowPoints(ledger?.history ?? []) : buildBalanceFlow(transactions);
   const totals = monthlyTotals(transactions);
   if (isError) return <div role="alert" className="rounded-xl border border-expense/30 bg-expense/10 p-5"><h2 className="font-semibold">اطلاعات مالی بارگذاری نشد.</h2><p className="mt-1 text-sm text-muted-foreground">صفحه را دوباره بارگذاری کن.</p></div>;

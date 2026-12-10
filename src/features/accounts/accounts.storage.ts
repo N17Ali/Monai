@@ -1,4 +1,4 @@
-import type { Account, AccountSnapshot, ReconciliationReview } from "../../../shared/contracts/accounts";
+import type { Account, AccountAlias, AccountMerge, AccountSnapshot, ReconciliationReview } from "../../../shared/contracts/accounts";
 import { ApiError } from "../../../shared/contracts/api";
 
 export type AccountUpdate = Partial<Pick<Account, "name" | "bankId" | "maskedIdentifier" | "type" | "includeInLiquidity" | "status">>;
@@ -11,6 +11,10 @@ export interface AccountStorage {
   addSnapshot(snapshot: AccountSnapshot): Promise<boolean>;
   listReviews(accountRef: string): Promise<ReconciliationReview[]>;
   saveReview(review: ReconciliationReview): Promise<void>;
+  listMerges(): Promise<AccountMerge[]>;
+  merge(record: AccountMerge): Promise<boolean>;
+  listAliases(): Promise<AccountAlias[]>;
+  confirmAlias(alias: AccountAlias, extractedAccountId: string): Promise<number | null>;
 }
 
 export async function requireActiveAccount(storage: AccountStorage | undefined, accountRef: string | null | undefined) {

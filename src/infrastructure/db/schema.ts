@@ -99,6 +99,35 @@ export const reconciliationReviews = sqliteTable("reconciliation_reviews", {
   primaryKey({ columns: [table.userId, table.accountRef, table.fromSnapshotId, table.toSnapshotId] }),
 ]);
 
+export const accountMerges = sqliteTable("account_merges", {
+  id: text("id").notNull(),
+  userId: text("user_id").notNull(),
+  sourceAccountRef: text("source_account_ref").notNull(),
+  targetAccountRef: text("target_account_ref").notNull(),
+  previewVersion: text("preview_version").notNull(),
+  sourceTransactionCount: integer("source_transaction_count").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.id] }),
+  uniqueIndex("idx_account_merges_source").on(table.userId, table.sourceAccountRef),
+  index("idx_account_merges_target").on(table.userId, table.targetAccountRef),
+]);
+
+export const accountAliases = sqliteTable("account_aliases", {
+  id: text("id").notNull(),
+  userId: text("user_id").notNull(),
+  accountRef: text("account_ref").notNull(),
+  bankId: text("bank_id").notNull(),
+  aliasType: text("alias_type", { enum: ["exact_bank_identifier"] }).notNull(),
+  identifierKey: text("identifier_key").notNull(),
+  maskedIdentifier: text("masked_identifier").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.id] }),
+  uniqueIndex("idx_account_alias_identity").on(table.userId, table.bankId, table.identifierKey),
+  index("idx_account_aliases_account").on(table.userId, table.accountRef),
+]);
+
 export const chatMessages = sqliteTable(
   "chat_messages",
   {

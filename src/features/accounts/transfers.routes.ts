@@ -7,10 +7,19 @@ import { requireActiveAccount, type AccountStorage } from "./accounts.storage";
 
 const transferWindowMs = 10 * 60 * 1000;
 
-function isCandidate(out: Transaction, incoming: Transaction, accounts: Account[]) {
-  const outgoingAccount = accounts.find((account) => account.id === out.accountRef);
-  const incomingAccount = accounts.find((account) => account.id === incoming.accountRef);
-  return outgoingAccount !== undefined && incomingAccount !== undefined && out.accountRef !== incoming.accountRef &&
+function canonicalAccount(id: string | null | undefined, accounts: Account[]) {
+  let account = accounts.find((item) => item.id === id);
+  while (account?.mergedIntoAccountRef) {
+    const parent = account.mergedIntoAccountRef;
+    account = accounts.find((item) => item.id === parent);
+  }
+  return account;
+}
+
+export function isCandidate(out: Transaction, incoming: Transaction, accounts: Account[]) {
+  const outgoingAccount = canonicalAccount(out.accountRef, accounts);
+  const incomingAccount = canonicalAccount(incoming.accountRef, accounts);
+  return outgoingAccount !== undefined && incomingAccount !== undefined && outgoingAccount.id !== incomingAccount.id &&
     (out.kind === "transfer_out" || (out.kind === "cash_withdrawal" && incomingAccount.type === "cash")) &&
     incoming.kind === "transfer_in" && out.amountRial > 0 && out.amountRial === incoming.amountRial &&
     !out.dateWasInferred && !incoming.dateWasInferred &&
