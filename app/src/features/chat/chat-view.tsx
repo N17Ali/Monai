@@ -12,6 +12,7 @@ import { ThinkingDots } from "@/components/ai-elements/thinking";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useIsDesktop } from "@/shared/hooks/use-is-desktop";
+import { apiFetch } from "@/shared/api/session-fetch";
 import { useConversationTabs } from "./conversation-tabs";
 
 function textParts(message: UIMessage) {
@@ -29,6 +30,7 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
   const scrollAnimationRef = useRef(0);
   const transport = new DefaultChatTransport({
     api: "/api/chat",
+    fetch: apiFetch,
     prepareSendMessagesRequest: ({ body }) => ({ body: { conversationId, ...body } }),
   });
   const { messages, sendMessage, status, error, setMessages } = useChat({ id: conversationId, messages: initialMessages, throttle: 50, transport });

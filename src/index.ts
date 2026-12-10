@@ -1,10 +1,13 @@
 import { CHAT_HISTORY_LIMIT } from "../shared/contracts/ai";
 import { createApp } from "./app";
+import { createD1AuthStorage } from "./features/auth/auth.d1";
+import { createAuthenticatedApp } from "./features/auth/auth.routes";
+import { createAuthService } from "./features/auth/auth.service";
 import { createD1ChatAdmission } from "./features/chat/chat.admission";
 import { createChatModel } from "./features/chat/model";
 import { createDb } from "./infrastructure/db/client";
-import { USER_ID } from "./infrastructure/identity";
 import { createD1Storage } from "./infrastructure/storage.d1";
+import { json, privateApiResponse } from "./shared/http";
 
 // Worker adapter: build D1-backed storage, delegate to the shared application,
 // and serve static assets for non-API paths. Every feature runs behind the same
@@ -13,16 +16,25 @@ export default {
   async fetch(request: Request, env: Env) {
     const path = new URL(request.url).pathname;
     if (!path.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (path === "/api/health") return privateApiResponse(json({ ok: true }));
+    if ((env.ACCESS_TOKEN_SECRET?.length ?? 0) < 32 || (env.REFRESH_TOKEN_SECRET?.length ?? 0) < 32) {
+      return privateApiResponse(json({ error: "احراز هویت پیکربندی نشده است" }, { status: 503 }));
+    }
     const db = createDb(env.DB);
-    const app = createApp({
-      storage: createD1Storage(db, USER_ID),
+    const auth = createAuthService(createD1AuthStorage(db), {
+      accessTokenSecret: env.ACCESS_TOKEN_SECRET,
+      refreshTokenSecret: env.REFRESH_TOKEN_SECRET,
+      secureCookies: true,
+    });
+    const app = createAuthenticatedApp(auth, (userId) => createApp({
+      storage: createD1Storage(db, userId),
       config: {
         aiApiKey: env.GOOGLE_API_KEY,
         chatHistoryLimit: CHAT_HISTORY_LIMIT,
         createChatModel,
-        admitChat: createD1ChatAdmission(env.DB, USER_ID),
+        admitChat: createD1ChatAdmission(env.DB, userId),
       },
-    });
+    }));
     return app(request);
   },
 };

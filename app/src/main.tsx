@@ -7,6 +7,7 @@ import "./index.css";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { Providers } from "./app/providers";
+import { AuthGate } from "./features/auth/auth-gate";
 
 const savedTheme = localStorage.getItem("monai-theme");
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -14,4 +15,5 @@ if (savedTheme === "dark" || (!savedTheme && systemDark)) {
   document.documentElement.classList.add("dark");
 }
 
-createRoot(document.getElementById("root")!).render(<Providers><App /></Providers>);
+const application = <Providers><App /></Providers>;
+createRoot(document.getElementById("root")!).render(import.meta.env.PROD ? <AuthGate>{application}</AuthGate> : application);
