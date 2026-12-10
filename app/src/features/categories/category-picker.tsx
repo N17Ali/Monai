@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { categoryTypeFor, type CategorySuggestion } from "@shared/contracts/category";
 import type { TransactionKind } from "@shared/contracts/transaction";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/shared/api/client";
-import { categoriesQuery } from "./api";
+import { categoriesQuery, categoryPreferencesQuery } from "./api";
 
 export function CategoryPicker({ kind, note, value, onChange }: {
   kind: TransactionKind;
@@ -14,6 +14,15 @@ export function CategoryPicker({ kind, note, value, onChange }: {
   onChange: (value: string | null) => void;
 }) {
   const { data } = useQuery(categoriesQuery);
+  const queryClient = useQueryClient();
+  const preferences = useQuery({ ...categoryPreferencesQuery, enabled: data?.enabled === true });
+  const toggleFavorite = useMutation({
+    mutationFn: ({ id, favorite }: { id: string; favorite: boolean }) => api(`/api/categories/${encodeURIComponent(id)}/favorite`, {
+      method: "PATCH",
+      body: JSON.stringify({ favorite }),
+    }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: categoryPreferencesQuery.queryKey }),
+  });
   const [search, setSearch] = useState("");
   const [hint, setHint] = useState<{ kind: TransactionKind; note: string; suggestions: CategorySuggestion[]; conflict?: boolean } | null>(null);
   const type = categoryTypeFor(kind);
@@ -38,6 +47,17 @@ export function CategoryPicker({ kind, note, value, onChange }: {
   const chosen = value ? byId.get(value) : undefined;
   const selectable = data.categories.filter((item) => item.type === type && !item.archived);
   const options = selectable.filter((item) => item.id === value || item.name.includes(search.trim()));
+  const matching = new Map(options.map((item) => [item.id, item]));
+  const favorites = new Set(preferences.data?.favorites);
+  const recent = new Set(preferences.data?.recent);
+  const renderOption = (item: (typeof options)[number]) =>
+    <option value={item.id} key={item.id}>{item.parentId ? `${byId.get(item.parentId)?.name ?? ""} / ${item.name}` : item.name}</option>;
+  const favoriteOptions = options.filter((item) => favorites.has(item.id));
+  const recentOptions = [...recent].flatMap((id) => {
+    const item = matching.get(id);
+    return item && !favorites.has(id) ? [item] : [];
+  });
+  const remainingOptions = options.filter((item) => !favorites.has(item.id) && !recent.has(item.id));
   const eligibleHint = !value && hint?.note === trimmedNote && hint.kind === kind ? hint : null;
   const hintItem = eligibleHint?.suggestions[0];
   const suggested = hintItem ? byId.get(hintItem.categoryId) : undefined;
@@ -48,8 +68,19 @@ export function CategoryPicker({ kind, note, value, onChange }: {
     <select aria-label="دسته تراکنش" className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm" value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
       <option value="">دسته‌بندی‌نشده</option>
       {value && !options.some((item) => item.id === value) && <option value={value} disabled>{chosen?.name ?? "دستهٔ ثبت‌شدهٔ قبلی"}</option>}
-      {options.map((item) => <option value={item.id} key={item.id}>{item.parentId ? `${byId.get(item.parentId)?.name ?? ""} / ${item.name}` : item.name}</option>)}
+      {favoriteOptions.length > 0 && <optgroup label="محبوب">{favoriteOptions.map(renderOption)}</optgroup>}
+      {recentOptions.length > 0 && <optgroup label="اخیر">{recentOptions.map(renderOption)}</optgroup>}
+      {remainingOptions.map(renderOption)}
     </select>
+    {chosen && !chosen.archived && chosen.type === type && preferences.isSuccess && <Button
+      aria-label="دستهٔ محبوب"
+      aria-pressed={favorites.has(chosen.id)}
+      disabled={toggleFavorite.isPending}
+      onClick={() => toggleFavorite.mutate({ id: chosen.id, favorite: !favorites.has(chosen.id) })}
+      type="button"
+      variant="ghost"
+    >{favorites.has(chosen.id) ? "حذف از دسته‌های محبوب" : "افزودن به دسته‌های محبوب"}</Button>}
+    {toggleFavorite.isError && <p className="text-sm text-expense" role="alert">ذخیرهٔ دستهٔ محبوب انجام نشد.</p>}
     {eligibleHint?.conflict && <p className="text-sm text-muted-foreground" role="status">چند قاعدهٔ متفاوت برای این توضیح وجود دارد.</p>}
     {suggested && hintItem && <Button onClick={() => onChange(suggested.id)} type="button" variant="outline">
       {suggested.name} · {hintItem.reason === "rule" ? "بر اساس قاعدهٔ شما" : "بر اساس انتخاب‌های قبلی شما"}

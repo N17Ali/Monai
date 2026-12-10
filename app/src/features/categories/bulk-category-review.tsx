@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { transactionKeys } from "@/features/transactions/api";
 import { api } from "@/shared/api/client";
+import { categoryPreferencesQuery } from "./api";
 
 const supportedKinds = editableTransactionKinds.filter((kind) => categoryTypeFor(kind) !== null);
 const persian = new Intl.NumberFormat("fa-IR");
@@ -33,7 +34,7 @@ export function BulkCategoryReview({ categories }: { categories: Category[] }) {
     ),
     onSuccess: async ({ status }) => {
       setState(status);
-      await client.invalidateQueries({ queryKey: transactionKeys.all });
+      await Promise.all([client.invalidateQueries({ queryKey: transactionKeys.all }), client.invalidateQueries({ queryKey: categoryPreferencesQuery.queryKey })]);
     },
   });
   const pending = preview.isPending || transition.isPending;

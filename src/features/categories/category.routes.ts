@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../../../shared/contracts/api";
-import { categoryBulkTokenInput, categoryInput, categoryPatch, categoryRuleInput, categoryTypeFor, suggestionInput } from "../../../shared/contracts/category";
+import { categoryBulkTokenInput, categoryFavoritesPatch, categoryInput, categoryPatch, categoryRuleInput, categoryTypeFor, suggestionInput } from "../../../shared/contracts/category";
 import type { TransactionKind } from "../../../shared/contracts/transaction";
 import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "../transactions/transaction.storage";
@@ -23,6 +23,21 @@ export function createCategoryRoutes(storage: CategoryStorage | undefined, trans
       return json({ enabled: !!storage, categories: (await storage?.list() ?? []).map(({ normalizedName, ...item }) => item) });
     }
     if (!storage) return null;
+    if (path === "/api/categories/preferences" && method === "GET") {
+      const active = (await storage.list()).filter(({ archived }) => !archived).map(({ id }) => id);
+      const [favorites, recent] = await Promise.all([
+        storage.listFavorites(),
+        transactions.listRecentCategoryIds(active, 12),
+      ]);
+      return json({ favorites, recent });
+    }
+    const favoriteMatch = path.match(/^\/api\/categories\/([^/]+)\/favorite$/);
+    if (favoriteMatch && method === "PATCH") {
+      const { favorite } = await parseJson(request, categoryFavoritesPatch);
+      await storage.list();
+      if (!await storage.setFavorite(decodeURIComponent(favoriteMatch[1]), favorite)) throw new ApiError(404, "دسته پیدا نشد");
+      return json({ favorite });
+    }
     if (path === "/api/categories/bulk-preview" && method === "POST") {
       const { categoryId, ...cue } = await parseJson(request, categoryRuleInput);
       await assertSelectableCategory(storage, categoryId, cue.kind);

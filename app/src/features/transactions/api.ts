@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { transactionListResponseSchema } from "@shared/contracts/api";
 import type { VerifiedTransactionUpdateInput } from "@shared/contracts/transaction";
 import { api } from "@/shared/api/client";
+import { categoryPreferencesQuery } from "@/features/categories/api";
 
 export const TRANSACTIONS_PAGE_SIZE = 50;
 
@@ -34,7 +35,7 @@ export function useUpdateTransaction() {
       return api(path, { method: "PATCH", body: JSON.stringify(values) });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: categoryPreferencesQuery.queryKey })]);
       toast.success("تراکنش ویرایش شد");
     },
     onError: () => toast.error("ویرایش تراکنش انجام نشد"),
@@ -46,7 +47,7 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (id: string) => api(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: transactionKeys.all });
+      await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: categoryPreferencesQuery.queryKey })]);
       toast.success("تراکنش حذف شد");
     },
     onError: () => toast.error("حذف تراکنش انجام نشد"),

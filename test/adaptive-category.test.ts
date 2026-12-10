@@ -50,6 +50,20 @@ const FOOD = "default-food";
 const TRANSPORT = "default-transport";
 
 describe.each(["memory", "d1"] as const)("adaptive category endpoints over %s storage", (backend) => {
+  it("isolates favorite and recent categories by owner and excludes archived categories", async () => {
+    const { alice, bob, close } = fixture(backend);
+    try {
+      expect((await alice.call(`/categories/${TRANSPORT}/favorite`, "PATCH", { favorite: true })).status).toBe(200);
+      expect((await alice.call("/transactions/manual", "POST", { ...input, categoryId: FOOD })).status).toBe(201);
+      expect(await (await alice.call("/categories/preferences")).json()).toEqual({ favorites: [TRANSPORT], recent: [FOOD] });
+      expect(await (await bob.call("/categories/preferences")).json()).toEqual({ favorites: [], recent: [] });
+      expect((await alice.call(`/categories/${FOOD}`, "PATCH", { archived: true })).status).toBe(200);
+      expect((await alice.call(`/categories/${FOOD}/favorite`, "PATCH", { favorite: true })).status).toBe(404);
+      expect((await alice.call(`/categories/${TRANSPORT}/favorite`, "PATCH", { favorite: false })).status).toBe(200);
+      expect(await (await alice.call("/categories/preferences")).json()).toEqual({ favorites: [], recent: [] });
+    } finally { close(); }
+  });
+
   it("previews, confirms, and undoes only exact uncategorized matches", async () => {
     const { alice, bob, close, sqlite } = fixture(backend);
     try {

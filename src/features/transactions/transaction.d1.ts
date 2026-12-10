@@ -103,6 +103,15 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         .from(transactions)
         .where(and(eq(transactions.userId, userId), eq(transactions.status, "verified")))
         .orderBy(desc(transactions.occurredAt))).map(toTransaction),
+    listRecentCategoryIds: async (categoryIds, limit) => {
+      if (categoryIds.length === 0) return [];
+      const appliedAt = sql<string>`max(coalesce(${transactions.categoryAssignedAt},${transactions.occurredAt}))`;
+      const rows = await db.select({ id: transactions.categoryId }).from(transactions)
+        .where(and(eq(transactions.userId, userId), eq(transactions.status, "verified"),
+          sql`${transactions.categoryId} in (select value from json_each(${JSON.stringify(categoryIds)}))`))
+        .groupBy(transactions.categoryId).orderBy(desc(appliedAt), transactions.categoryId).limit(limit);
+      return rows.flatMap(({ id }) => id ? [id] : []);
+    },
     listVerifiedPage: async ({ limit, after }) => {
       const scope = and(eq(transactions.userId, userId), eq(transactions.status, "verified"));
       const where = after

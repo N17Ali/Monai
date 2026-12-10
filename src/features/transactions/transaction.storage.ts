@@ -81,6 +81,7 @@ export interface TransactionStorage {
   createVerified(transaction: NewVerifiedTransaction): Promise<void>;
   listDrafts(): Promise<Transaction[]>;
   listVerified(): Promise<Transaction[]>;
+  listRecentCategoryIds(categoryIds: string[], limit: number): Promise<string[]>;
   listVerifiedPage(page: VerifiedPage): Promise<Transaction[]>;
   verify(id: string, correction: TransactionCorrection): Promise<boolean>;
   reject(id: string): Promise<boolean>;
