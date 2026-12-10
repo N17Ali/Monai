@@ -50,14 +50,16 @@ test.describe("mobile input and navigation", () => {
 
   test("keeps form controls at 16px to prevent iOS focus zoom", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "ثبت تراکنش" }).click();
+    await page.locator("header").getByRole("button", { name: "ثبت تراکنش" }).click();
     await page.getByRole("button", { name: "ثبت", exact: true }).click();
-    const input = page.getByPlaceholder("مثلاً ۴۵۰۰۰");
+    const input = page.getByRole("textbox", { name: "مبلغ به تومان" });
     await expect(input).toBeVisible();
     expect(Number.parseFloat(await input.evaluate((element) => getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
 
-    await page.locator("[data-jalali-datepicker-input]").click();
-    const controls = page.locator("[data-jalali-datepicker-input], [data-jalali-timepicker-field]");
+    const trigger = page.getByRole("button", { name: /^[۰-۹]+\/[۰-۹]+\/[۰-۹]+ / });
+    await trigger.click();
+    const controls = page.getByRole("dialog", { name: "انتخاب تاریخ و ساعت" }).locator("[data-jalali-timepicker-field]");
+    await expect(controls).toHaveCount(2);
     const count = await controls.count();
     for (let index = 0; index < count; index += 1) {
       expect(Number.parseFloat(await controls.nth(index).evaluate((element) => getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);

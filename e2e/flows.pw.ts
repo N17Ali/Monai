@@ -88,7 +88,7 @@ test.describe("import and review flows", () => {
     await clipboardDialog.getByRole("button", { name: "بستن" }).click();
 
     await page.getByRole("button", { name: "ثبت دستی" }).click();
-    await expect(page.getByRole("dialog").getByPlaceholder("مثلاً ۴۵۰۰۰")).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "مبلغ به تومان" })).toBeVisible();
   });
 
   test("shows the bank account number as a second line on cards", async ({ page }) => {
@@ -101,8 +101,7 @@ test.describe("import and review flows", () => {
     );
     await page.goto("/?view=transactions");
     await expect(page.getByText("برداشت از حساب")).toBeVisible();
-    await expect(page.getByText(/شماره حساب/)).toBeVisible();
-    await expect(page.getByText("6037991122334455")).toBeVisible();
+    await expect(page.getByText("شماره حساب: ۶۰۳۷۹۹۱۱۲۲۳۳۴۴۵۵")).toBeVisible();
   });
 
   test("loads older transactions when the user scrolls to the bottom", async ({ page }) => {
