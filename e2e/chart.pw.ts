@@ -41,6 +41,9 @@ async function routeChartData(page: import("@playwright/test").Page) {
   await page.route("**/api/enrichment", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ drafts: [], count: 0 }) }),
   );
+  await page.route("**/api/accounts?history", (route) =>
+    route.fulfill({ json: { accounts: [], totalRial: null, incompleteAccountIds: [], unassignedTransactionCount: 0, history: [] } }),
+  );
 }
 
 async function yAxisTicks(page: import("@playwright/test").Page) {
@@ -54,6 +57,24 @@ async function yAxisTicks(page: import("@playwright/test").Page) {
 
 test.describe("home balance chart", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("uses the combined account projection and flags transactions without an account", async ({ page }) => {
+    await routeChartData(page);
+    await page.route("**/api/accounts?history", (route) => route.fulfill({ json: {
+      accounts: [{ id: "bank", name: "Bank", balanceRial: 11_000_000, confidence: "known" }],
+      totalRial: 11_000_000,
+      incompleteAccountIds: [],
+      unassignedTransactionCount: 1,
+      history: [
+        { date: "1405/06/05", totalRial: 10_000_000 },
+        { date: "1405/06/06", totalRial: 11_000_000 },
+      ],
+    } }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "ماندهٔ قطعی حساب‌ها" })).toBeVisible();
+    await expect(page.getByText("برخی حساب‌ها یا تراکنش‌ها نیازمند بررسی‌اند.")).toBeVisible();
+    await expect(page.getByRole("img", { name: /روند مانده حساب‌ها.*۱٬۱۰۰٬۰۰۰/ })).toBeVisible();
+  });
 
   test("keeps Y-axis labels visible inside the chart on desktop", async ({ page }) => {
     await routeChartData(page);
