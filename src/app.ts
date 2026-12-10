@@ -2,12 +2,15 @@ import { createAccountRoutes } from "./features/accounts/accounts.routes";
 import { createTransferRoutes } from "./features/accounts/transfers.routes";
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
 import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes";
+import { createForecastModule } from "./features/forecast/routes";
 import { createImportRoutes } from "./features/imports/import.routes";
 import { createTransactionRoutes } from "./features/transactions/transaction.routes";
 import type { Storage } from "./infrastructure/storage";
 import { apiError, json } from "./shared/http";
 
 export type AppOptions = {
+  cashflowForecast?: boolean;
+  forecastClock?: () => Date;
   storage: Storage;
   config: ChatConfig;
 };
@@ -18,12 +21,15 @@ export type AppOptions = {
 // second, dev-only implementation of the routes.
 export function createApp(options: AppOptions) {
   const { storage } = options;
+  const forecast = options.cashflowForecast && storage.forecast && storage.accounts
+    ? createForecastModule(storage.forecast, storage.accounts, storage.transactions, options.forecastClock) : undefined;
   const accountRoutes = storage.accounts && createAccountRoutes(storage.accounts, storage.transactions);
   const transferRoutes = storage.accounts && createTransferRoutes(storage.accounts, storage.transactions);
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
+    getForecast: forecast?.getForecast,
     accounts: storage.accounts,
     loadTransferLinks: storage.transactions.listTransferLinks,
   });
@@ -37,6 +43,7 @@ export function createApp(options: AppOptions) {
     try {
       return (
         (await chatRoutes(request, path)) ??
+        (await forecast?.handle(request, path)) ??
         (await accountRoutes?.(request, path)) ??
         (await transferRoutes?.(request, path)) ??
         (await transactionRoutes(request, path)) ??

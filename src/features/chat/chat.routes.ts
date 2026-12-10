@@ -1,5 +1,6 @@
-import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type ToolSet, type UIMessage } from "ai";
 import { z } from "zod";
+import { forecastDaySchema, type ForecastResult } from "../../../shared/contracts/forecast";
 import type { TransferLink } from "../../../shared/contracts/accounts";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import type { Transaction } from "../../../shared/contracts/transaction";
@@ -26,6 +27,7 @@ export function createChatRoutes(options: {
   loadVerifiedTransactions: () => Promise<Transaction[]>;
   accounts?: AccountStorage;
   loadTransferLinks?: () => Promise<TransferLink[]>;
+  getForecast?: (until?: string | null) => Promise<ForecastResult>;
 }) {
   const { chat, config, loadVerifiedTransactions } = options;
   return async function chatRoutes(request: Request, path: string): Promise<Response | null> {
@@ -63,6 +65,7 @@ export function createChatRoutes(options: {
       // context sample is for itemization only. Discovery → summarize → answer
       // fits well inside five steps, with room for one retry on unknown notes.
       tools: {
+        ...forecastTools(options.getForecast),
         summarize_transactions: createSummarizeTool(economicTransactions),
         list_notes: createListNotesTool(economicTransactions),
         ...(projection ? {
@@ -84,4 +87,14 @@ export function createChatRoutes(options: {
       },
     });
   };
+}
+
+function forecastTools(getForecast: ((until?: string | null) => Promise<ForecastResult>) | undefined): ToolSet {
+  if (!getForecast) return {};
+  const readForecast = tool({
+    description: "Read a deterministic cash flow and safe-to-spend estimate in Iranian rial. Dates use YYYY/MM/DD in the Jalali calendar. Respect stated assumptions and uncertainty.",
+    inputSchema: z.object({ until: forecastDaySchema.optional() }),
+    execute: ({ until }) => getForecast(until),
+  });
+  return { forecast_cashflow: readForecast, calculate_safe_to_spend: readForecast };
 }
