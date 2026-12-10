@@ -17,6 +17,7 @@ export const forecastPreferencesSchema = z.object({
   timezone: z.literal("Asia/Tehran"),
   payday: z.discriminatedUnion("type", [
     z.object({ type: z.literal("horizon"), days: z.union([z.literal(7), z.literal(30)]) }),
+    z.object({ type: z.literal("custom"), until: forecastDaySchema }),
     z.object({ type: z.literal("payday"), nextDueDay: forecastDaySchema, recurrence, override: forecastDaySchema.nullable() }),
   ]),
 }).strict();

@@ -42,6 +42,10 @@ function resolveHorizon(preferences: ForecastPreferences, today: string, until: 
   const rule = preferences.payday;
   const start = dayNumber(today);
   if (rule.type === "horizon") return { end: calendarDay(start + rule.days - 1), payday: null };
+  if (rule.type === "custom") {
+    const offset = dayNumber(rule.until) - start;
+    return { end: offset >= 0 && offset < MAX_FORECAST_DAYS ? rule.until : null, payday: null };
+  }
   if (rule.override && rule.override >= today && dayNumber(rule.override) <= start + MAX_FORECAST_DAYS) {
     return { end: rule.override, payday: rule.override };
   }
@@ -115,7 +119,9 @@ export function calculateForecast(input: {
     ? "unavailable" : stale || accounts.unassignedTransactionCount > 0 ? "provisional" : "known";
   const warnings: string[] = [];
   if (!preferences) warnings.push("برای شروع، حساب‌ها و افق پیش‌بینی را تنظیم کن.");
-  if (preferences && !horizon.end) warnings.push("تاریخ حقوق در بازهٔ پیش‌بینی مشخص نیست.");
+  if (preferences && !horizon.end) warnings.push(preferences.payday.type === "custom"
+    ? "تاریخ پایان را در افق ۹۰روزه تنظیم کن."
+    : "تاریخ حقوق در بازهٔ پیش‌بینی مشخص نیست.");
   if (preferences && startingBalanceRial === null) warnings.push("ماندهٔ معتبر بعضی حساب‌های انتخاب‌شده در دسترس نیست.");
   if (startingBalanceRial !== null && stale) warnings.push("ماندهٔ دست‌کم یک حساب قدیمی است.");
   if (startingBalanceRial !== null && result.safeDailyRial === null) warnings.push("برآورد عددی در محدودهٔ مبالغ قابل نمایش نیست.");

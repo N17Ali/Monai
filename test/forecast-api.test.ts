@@ -118,3 +118,15 @@ it("uses Tehran midnight and correctly clamps the original monthly anchor across
   expect(occursOn("1403/06/31", monthly, "1404/01/31")).toBe(true);
   expect(occursOn("1403/06/31", monthly, "1404/01/30")).toBe(false);
 });
+
+it("includes today's spending for a custom horizon and excludes it when payday is today", async () => {
+  const app = setup("alice");
+  const accountIds = [await app.createAccount()];
+  const common = { accountIds, reserveRial: 0, timezone: "Asia/Tehran" };
+  expect((await app.send("/forecast/preferences", "PUT", { ...common, payday: { type: "custom", until: today } })).status).toBe(200);
+  expect(await app.forecast()).toMatchObject({ horizonEnd: today, spendingDayCount: 1, safeDailyRial: opening.balanceRial });
+  expect((await app.send("/forecast/preferences", "PUT", {
+    ...common, payday: { type: "payday", nextDueDay: today, recurrence: { type: "once" }, override: null },
+  })).status).toBe(200);
+  expect(await app.forecast()).toMatchObject({ horizonEnd: today, spendingDayCount: 0, safeDailyRial: 0 });
+});

@@ -162,17 +162,22 @@ function ForecastSettings({ current, accounts, onSave }: {
 }) {
   const cache = useQueryClient();
   const initialPayday = current?.payday.type === "payday" ? current.payday : undefined;
-  const [mode, setMode] = useState(initialPayday ? initialPayday.recurrence.type : String(current?.payday.type === "horizon" ? current.payday.days : 7));
+  const initialCustom = current?.payday.type === "custom" ? current.payday.until : undefined;
+  const initialMode = initialPayday?.recurrence.type ?? (initialCustom ? "custom" : String(current?.payday.type === "horizon" ? current.payday.days : 7));
+  const [mode, setMode] = useState(initialMode);
   const mutation = useMutation({
     mutationFn: async (form: FormData) => {
       const rule = recurrenceValue(mode, form);
+      const date = asciiDigits(text(form, "due"));
+      const payday = mode === "7" || mode === "30"
+        ? { type: "horizon", days: Number(mode) }
+        : mode === "custom" ? { type: "custom", until: date }
+          : { type: "payday", nextDueDay: date, override: asciiDigits(text(form, "override")) || null, recurrence: rule };
       const data = forecastPreferencesSchema.safeParse({
         accountIds: form.getAll("account"),
         reserveRial: Number(asciiDigits(text(form, "reserve"))),
         timezone: "Asia/Tehran",
-        payday: mode === "7" || mode === "30"
-          ? { type: "horizon", days: Number(mode) }
-          : { type: "payday", nextDueDay: asciiDigits(text(form, "due")), override: asciiDigits(text(form, "override")) || null, recurrence: rule },
+        payday,
       });
       if (!data.success) throw new Error("حساب‌ها، تاریخ و مبلغ ذخیره را بررسی کن.");
       return api("/api/forecast/preferences", { method: "PUT", body: JSON.stringify(data.data) });
@@ -198,14 +203,16 @@ function ForecastSettings({ current, accounts, onSave }: {
     <label className="block text-sm">افق پیش‌بینی
       <select className={`ms-2 ${fieldClass}`} value={mode} onChange={(event) => setMode(event.target.value)}>
         <option value="7">۷ روز</option><option value="30">۳۰ روز</option>
-        <option value="once">تاریخ دلخواه</option><option value="monthly">حقوق ماهانه</option><option value="interval">حقوق با فاصلهٔ ثابت</option>
+        <option value="custom">تاریخ پایان دلخواه</option><option value="once">یک تاریخ حقوق</option>
+        <option value="monthly">حقوق ماهانه</option><option value="interval">حقوق با فاصلهٔ ثابت</option>
       </select>
     </label>
     {mode !== "7" && mode !== "30" && <>
-      <label className="block text-sm">تاریخ حقوق بعدی (شمسی)
-        <input className={`ms-2 w-32 ${fieldClass}`} name="due" dir="ltr" placeholder="۱۴۰۵/۱۰/۰۱" defaultValue={initialPayday?.nextDueDay} required />
+      <label className="block text-sm">{mode === "custom" ? "تاریخ پایان (شمسی)" : "تاریخ حقوق بعدی (شمسی)"}
+        <input key={mode === "custom" ? "custom" : "payday"} className={`ms-2 w-32 ${fieldClass}`} name="due" dir="ltr"
+          placeholder="۱۴۰۵/۱۰/۰۱" defaultValue={mode === "custom" ? initialCustom : initialPayday?.nextDueDay} required />
       </label>
-      {mode !== "once" && <label className="block text-sm">تاریخ جایگزین (شمسی)
+      {(mode === "interval" || mode === "monthly") && <label className="block text-sm">تاریخ جایگزین (شمسی)
         <input className={`ms-2 w-32 ${fieldClass}`} name="override" dir="ltr" placeholder="۱۴۰۵/۱۰/۰۱" defaultValue={initialPayday?.override ?? ""} />
       </label>}
       <RecurrenceFields mode={mode} current={initialPayday?.recurrence} />
