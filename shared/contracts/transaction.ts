@@ -30,7 +30,9 @@ export const transactionSchema = z.object({
   dateWasInferred: z.boolean(),
   bankId: z.string().nullable(),
   accountId: z.string().nullable(),
+  accountRef: z.string().uuid().nullable().optional(),
   balanceAfterRial: z.number().int().nullable(),
+  smsObservedAt: z.iso.datetime().optional(),
   bankDescription: z.string().nullable(),
   userNote: z.string().nullable(),
   categoryId: z.string().nullable(),
@@ -42,6 +44,7 @@ export const clipboardImportSchema = z.object({
 });
 
 export const manualTransactionSchema = z.object({
+  accountRef: z.string().uuid().nullable().optional(),
   kind: z.enum(editableTransactionKinds),
   amountToman: z.number().positive("مبلغ باید بیشتر از صفر باشد"),
   occurredAt: z.string().min(1, "تاریخ را وارد کنید"),
@@ -49,6 +52,7 @@ export const manualTransactionSchema = z.object({
 });
 
 export const enrichmentUpdateSchema = z.object({
+  accountRef: z.string().uuid().nullable().optional(),
   kind: z.enum(editableTransactionKinds),
   amountToman: z.number().positive("مبلغ را مشخص کنید"),
   note: z.string().trim().max(300),
@@ -56,6 +60,7 @@ export const enrichmentUpdateSchema = z.object({
 });
 
 export const verifiedTransactionUpdateSchema = z.object({
+  accountRef: z.string().uuid().nullable().optional(),
   kind: z.enum(editableTransactionKinds),
   amountToman: z.number().positive("مبلغ را مشخص کنید"),
   occurredAt: z.iso.datetime(),

@@ -1,3 +1,4 @@
+import type { AccountStorage } from "../features/accounts/accounts.storage";
 import type { ChatStorage } from "../features/chat/chat.storage";
 import type { TransactionStorage } from "../features/transactions/transaction.storage";
 
@@ -5,6 +6,7 @@ import type { TransactionStorage } from "../features/transactions/transaction.st
 // implementation, so the application module depends on this seam rather than
 // on D1.
 export type Storage = {
+  accounts?: AccountStorage;
   chat: ChatStorage;
   transactions: TransactionStorage;
 };

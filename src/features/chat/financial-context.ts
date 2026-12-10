@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import type { AccountProjection } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { rialToToman } from "../../../shared/money";
 import { summarizeBalances, withLegacyBalances } from "../../../shared/parsing/balance";
@@ -26,11 +27,26 @@ export function createTransactionItemsTool(transactions: Transaction[]) {
   });
 }
 
-export function createAccountBalancesTool(transactions: Transaction[]) {
+export function createAccountBalancesTool(transactions: Transaction[], projection?: AccountProjection) {
   return tool({
     description: "Get the total latest known balance and up to 20 masked account balances with their Jalali timestamps.",
     inputSchema: z.strictObject({}),
     execute: async () => {
+      if (projection) {
+        const toman = (value: number | null) => value === null ? null : rialToToman(value);
+        return {
+          totalToman: toman(projection.totalRial),
+          unassignedTransactionCount: projection.unassignedTransactionCount,
+          truncated: projection.accounts.length > MAX_ITEMS,
+          accounts: projection.accounts.slice(0, MAX_ITEMS).map((balance) => ({
+            account: balance.maskedIdentifier ? `••••${balance.maskedIdentifier.slice(-4)}` : null,
+            balanceToman: toman(balance.balanceRial),
+            asOf: balance.asOf ? formatJalaliDateTime(balance.asOf) : null,
+            computedThrough: balance.computedThrough ? formatJalaliDateTime(balance.computedThrough) : null,
+            confidence: balance.confidence,
+          })),
+        };
+      }
       const { accounts, totalRial } = summarizeBalances(withLegacyBalances(transactions));
       return {
         totalToman: rialToToman(totalRial),

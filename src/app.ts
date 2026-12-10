@@ -1,3 +1,6 @@
+import { createAccountRoutes } from "./features/accounts/accounts.routes";
+import { createTransferRoutes } from "./features/accounts/transfers.routes";
+import { createTransferEvidenceRoutes } from "./features/accounts/transfer-evidence.routes";
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
 import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes";
 import { createImportRoutes } from "./features/imports/import.routes";
@@ -16,13 +19,18 @@ export type AppOptions = {
 // second, dev-only implementation of the routes.
 export function createApp(options: AppOptions) {
   const { storage } = options;
+  const accountRoutes = storage.accounts && createAccountRoutes(storage.accounts, storage.transactions);
+  const transferRoutes = storage.accounts && createTransferRoutes(storage.accounts, storage.transactions);
+  const transferEvidenceRoutes = storage.accounts && createTransferEvidenceRoutes(storage.accounts, storage.transactions);
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
+    accounts: storage.accounts,
+    loadTransferLinks: storage.transactions.listTransferLinks,
   });
-  const transactionRoutes = createTransactionRoutes(storage.transactions);
-  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions);
+  const transactionRoutes = createTransactionRoutes(storage.transactions, storage.accounts);
+  const enrichmentRoutes = createEnrichmentRoutes(storage.transactions, storage.accounts);
   const importRoutes = createImportRoutes(storage.transactions);
 
   async function route(request: Request): Promise<Response> {
@@ -32,6 +40,9 @@ export function createApp(options: AppOptions) {
     try {
       return (
         (await chatRoutes(request, path)) ??
+        (await accountRoutes?.(request, path)) ??
+        (await transferRoutes?.(request, path)) ??
+        (await transferEvidenceRoutes?.(request, path)) ??
         (await transactionRoutes(request, path)) ??
         (await enrichmentRoutes(request, path)) ??
         (await importRoutes(request, path)) ??

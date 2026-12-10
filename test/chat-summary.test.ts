@@ -73,11 +73,26 @@ describe("range and direction filters", () => {
 
   it("counts income and refunds as money in", () => {
     const result = summarizeTransactions(
-      [tx({ kind: "income", amountRial: 50_000 }), tx({ kind: "refund", amountRial: 3_000 }), tx({ kind: "expense", amountRial: 4_000 })],
+      [
+        tx({ kind: "income", amountRial: 50_000 }),
+        tx({ kind: "refund", amountRial: 3_000 }),
+        tx({ kind: "expense", amountRial: 4_000 }),
+        tx({ kind: "transfer_in", amountRial: 500_000 }),
+      ],
       { direction: "in" },
     );
     expect(result.totalToman).toBe(5_300);
     expect(result.count).toBe(2);
+  });
+
+  it("counts cash purchases once after an internal move to a cash account", () => {
+    const result = summarizeTransactions([
+      { ...tx({ kind: "cash_withdrawal", amountRial: 90_000 }), internalTransfer: true },
+      { ...tx({ kind: "transfer_in", amountRial: 90_000 }), internalTransfer: true },
+      tx({ kind: "expense", amountRial: 15_000 }),
+      tx({ kind: "fee", amountRial: 200 }),
+    ], { direction: "out" });
+    expect(result).toMatchObject({ count: 2, totalToman: 1_520 });
   });
 
   it("filters by a substring of the user's note", () => {

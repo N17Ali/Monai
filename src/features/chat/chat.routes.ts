@@ -1,8 +1,13 @@
-import { convertToModelMessages, generateId, stepCountIs, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, generateId, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import { z } from "zod";
+import type { TransferLink } from "../../../shared/contracts/accounts";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
 import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../../../shared/contracts/ai-widget";
 import { ApiError } from "../../../shared/contracts/api";
 import type { Transaction } from "../../../shared/contracts/transaction";
+import { withLegacyBalances } from "../../../shared/parsing/balance";
+import type { AccountStorage } from "../accounts/accounts.storage";
+import { projectAccounts } from "../accounts/ledger";
 import { parseJson } from "../../shared/http";
 import { createMemoryChatAdmission, type ChatAdmission } from "./chat.admission";
 import type { ChatStorage } from "./chat.storage";
@@ -23,7 +28,13 @@ export type ChatConfig = {
 
 // Chat application module: request handling and the model boundary live behind
 // this interface. The storage port is injected so D1 and in-memory share it.
-export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]> }) {
+export function createChatRoutes(options: {
+  chat: ChatStorage;
+  config: ChatConfig;
+  loadVerifiedTransactions: () => Promise<Transaction[]>;
+  accounts?: AccountStorage;
+  loadTransferLinks?: () => Promise<TransferLink[]>;
+}) {
   const { chat, config, loadVerifiedTransactions } = options;
   const admitChat = config.admitChat ?? createMemoryChatAdmission();
   return async function chatRoutes(request: Request, path: string): Promise<Response | null> {
@@ -72,7 +83,12 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
         }))
         .filter((message) => message.parts.length > 0);
       const messages = [...history, current];
-      const transactions = await loadVerifiedTransactions();
+      const [verified, accounts, snapshots, links] = await Promise.all([
+        loadVerifiedTransactions(), options.accounts?.list(), options.accounts?.listSnapshots(), options.loadTransferLinks?.(),
+      ]);
+      const projection = accounts?.length ? projectAccounts(accounts, snapshots ?? [], withLegacyBalances(verified)) : undefined;
+      const linked = new Set(links?.flatMap((link) => [link.outTxId, link.inTxId]));
+      const transactions = verified.map((item) => ({ ...item, internalTransfer: linked.has(item.id) }));
       const result = streamText({
         model: config.createChatModel(config.aiApiKey),
         system: buildSystemPrompt() + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
@@ -81,7 +97,7 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
           summarize_transactions: createSummarizeTool(transactions),
           list_notes: createListNotesTool(transactions),
           list_transaction_items: createTransactionItemsTool(transactions),
-          get_account_balances: createAccountBalancesTool(transactions),
+          get_account_balances: createAccountBalancesTool(transactions, projection),
           ...(config.chatGenui ? { [FINANCIAL_WIDGET_TOOL]: createFinancialWidgetTool(transactions) } : {}),
         },
         maxOutputTokens: 2_048,

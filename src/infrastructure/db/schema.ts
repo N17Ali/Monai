@@ -10,8 +10,11 @@ export const transactions = sqliteTable(
     kind: text("kind").notNull().default("unknown"),
     bankId: text("bank_id"),
     accountId: text("account_id"),
+    accountRef: text("account_ref"),
     amountRial: integer("amount_rial").notNull(),
     balanceAfterRial: integer("balance_after_rial"),
+    matchedTransferTxId: text("matched_transfer_tx_id"),
+    smsObservedAt: text("sms_observed_at"),
     occurredAt: text("occurred_at").notNull(),
     sourceDateText: text("source_date_text"),
     dateWasInferred: integer("date_was_inferred", { mode: "boolean" }).notNull().default(false),
@@ -28,10 +31,66 @@ export const transactions = sqliteTable(
     index("idx_transactions_user_status").on(table.userId, table.status),
     index("idx_transactions_user_time").on(table.userId, table.occurredAt),
     uniqueIndex("idx_transactions_fingerprint").on(table.userId, table.fingerprint),
+    index("idx_transactions_account_time").on(table.userId, table.accountRef, table.occurredAt),
   ],
 );
 
 export type TransactionRow = typeof transactions.$inferSelect;
+
+export const accounts = sqliteTable("accounts", {
+  id: text("id").notNull(),
+  userId: text("user_id").notNull(),
+  bankId: text("bank_id"),
+  maskedIdentifier: text("masked_identifier"),
+  name: text("name").notNull(),
+  type: text("type", { enum: ["bank", "cash", "other"] }).notNull(),
+  currency: text("currency", { enum: ["IRR"] }).notNull().default("IRR"),
+  status: text("status", { enum: ["active", "archived"] }).notNull().default("active"),
+  includeInLiquidity: integer("include_in_liquidity", { mode: "boolean" }).notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.id] })]);
+
+export const balanceSnapshots = sqliteTable("balance_snapshots", {
+  id: text("id").notNull(),
+  userId: text("user_id").notNull(),
+  accountRef: text("account_ref").notNull(),
+  observedAt: text("observed_at").notNull(),
+  balanceRial: integer("balance_rial").notNull(),
+  source: text("source", { enum: ["opening", "manual", "bank"] }).notNull(),
+  sourceTransactionId: text("source_transaction_id"),
+  quality: text("quality", { enum: ["verified", "inferred"] }).notNull(),
+  note: text("note"),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.id] }),
+  index("idx_balance_snapshots_account_time").on(table.userId, table.accountRef, table.observedAt),
+]);
+
+export const transferLinks = sqliteTable("transfer_links", {
+  id: text("id").notNull(),
+  userId: text("user_id").notNull(),
+  outTxId: text("out_tx_id").notNull(),
+  inTxId: text("in_tx_id").notNull(),
+  feeTxId: text("fee_tx_id"),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.id] }),
+  uniqueIndex("idx_transfer_out").on(table.userId, table.outTxId),
+  uniqueIndex("idx_transfer_in").on(table.userId, table.inTxId),
+  uniqueIndex("idx_transfer_fee").on(table.userId, table.feeTxId),
+]);
+
+export const reconciliationReviews = sqliteTable("reconciliation_reviews", {
+  userId: text("user_id").notNull(),
+  accountRef: text("account_ref").notNull(),
+  fromSnapshotId: text("from_snapshot_id").notNull(),
+  toSnapshotId: text("to_snapshot_id").notNull(),
+  caseVersion: text("case_version").notNull(),
+  status: text("status", { enum: ["open", "deferred", "resolved"] }).notNull(),
+  note: text("note").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.accountRef, table.fromSnapshotId, table.toSnapshotId] }),
+]);
 
 export const chatMessages = sqliteTable(
   "chat_messages",
