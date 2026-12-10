@@ -37,6 +37,7 @@ export function createChatRoutes(options: {
   chat: ChatStorage;
   config: ChatConfig;
   loadVerifiedTransactions: () => Promise<Transaction[]>;
+  isAiEnabled?: () => Promise<boolean>;
   accounts?: AccountStorage;
   loadCategories?: () => Promise<Category[]>;
   loadTransferLinks?: () => Promise<TransferLink[]>;
@@ -70,6 +71,7 @@ export function createChatRoutes(options: {
       return Response.json({ messages });
     }
     if (path !== "/api/chat" || request.method !== "POST") return null;
+    if (options.isAiEnabled && !(await options.isAiEnabled())) throw new ApiError(403, "هوش مصنوعی در تنظیمات غیرفعال است");
     if (!config.aiApiKey) return Response.json({ error: "سرویس هوش مصنوعی پیکربندی نشده است" }, { status: 503 });
     const { conversationId, idempotencyKey, text } = await parseJson(request, chatRequestSchema, 16 * 1024);
     if (!(await chat.hasConversation(conversationId))) throw new ApiError(404, "گفت‌وگو پیدا نشد");

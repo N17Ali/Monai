@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SignJWT } from "jose";
 import { ACCOUNT_CHANGED_HEADER, EXPECTED_ACCOUNT_HEADER } from "../shared/contracts/auth";
 import { createApp } from "../src/app";
@@ -50,11 +50,21 @@ function cookiePair(response: Response, prefix: string) {
 
 describe("authenticated Worker application", () => {
   let app: ReturnType<typeof createAuthenticatedApp>;
+  const createChatModel = vi.fn(() => { throw new Error("model not configured"); });
   beforeEach(() => {
     const storages = new Map<string, Storage>();
+    const aiPreferences = new Map<string, boolean>();
+    createChatModel.mockClear();
     app = createAuthenticatedApp(createAuthService(testStorage(), { accessTokenSecret, refreshTokenSecret, secureCookies: true }), (userId) => {
       if (!storages.has(userId)) storages.set(userId, createMemoryStorage(userId));
-      return createApp({ storage: storages.get(userId)!, config: { chatHistoryLimit: 50, createChatModel: () => { throw new Error("model not configured"); } } });
+      return createApp({
+        storage: storages.get(userId)!,
+        config: { aiApiKey: "synthetic-provider-key", chatHistoryLimit: 50, createChatModel },
+        aiPrivacy: {
+          isEnabled: async () => aiPreferences.get(userId) ?? true,
+          setEnabled: async (enabled) => { aiPreferences.set(userId, enabled); },
+        },
+      });
     });
   });
 
@@ -139,5 +149,19 @@ describe("authenticated Worker application", () => {
     expect((await call("/api/auth/me", "GET", `access_token=${await legacy("monai-api", now + 60)}`)).status).toBe(200);
     expect((await call("/api/auth/me", "GET", `access_token=${await legacy("monai-refresh", now + 60)}`)).status).toBe(401);
     expect((await call("/api/auth/me", "GET", `access_token=${await legacy("monai-api", now - 60)}`)).status).toBe(401);
+  }, 15_000);
+
+  it("applies the AI opt-out before opening a model and keeps the preference scoped to the owner", async () => {
+    const first = cookiePair(await register("privacy-a"), "access_token=");
+    const second = cookiePair(await register("privacy-b"), "access_token=");
+    const path = "/api/settings/ai-privacy";
+    expect(await (await call(path, "GET", first)).json()).toEqual({ enabled: true });
+    expect(await (await call(path, "PUT", first, { enabled: false }, origin)).json()).toEqual({ enabled: false });
+    expect(await (await call(path, "GET", first)).json()).toEqual({ enabled: false });
+    expect(await (await call(path, "GET", second)).json()).toEqual({ enabled: true });
+    const blocked = await call("/api/chat", "POST", first, { conversationId: "conversation-1", idempotencyKey: crypto.randomUUID(), text: "سلام" }, origin);
+    expect(blocked.status).toBe(403);
+    expect(createChatModel).not.toHaveBeenCalled();
+    expect(await (await call(path, "PUT", first, { enabled: true }, origin)).json()).toEqual({ enabled: true });
   }, 15_000);
 });

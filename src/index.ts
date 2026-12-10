@@ -7,6 +7,7 @@ import { createD1ChatAdmission } from "./features/chat/chat.admission";
 import { createChatModel } from "./features/chat/model";
 import { createD1IosCapture } from "./features/imports/ios-capture.d1";
 import { createIosCaptureRoutes, isIosCaptureDeviceRequest } from "./features/imports/ios-capture.routes";
+import { createD1AiPrivacy } from "./features/privacy/ai-privacy";
 import { createDb } from "./infrastructure/db/client";
 import { createD1Storage } from "./infrastructure/storage.d1";
 import { apiError, hasSameOrigin, json, privateApiResponse } from "./shared/http";
@@ -47,6 +48,7 @@ export default {
       accountLedgerEnabled: env.ACCOUNT_LEDGER_ENABLED !== "false",
       iosShortcutCapture,
       storage: createD1Storage(db, userId),
+      aiPrivacy: createD1AiPrivacy(env.DB, userId),
       config: {
         aiApiKey: env.GOOGLE_API_KEY,
         chatHistoryLimit: CHAT_HISTORY_LIMIT,

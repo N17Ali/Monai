@@ -8,6 +8,7 @@ import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes"
 import { createForecastModule } from "./features/forecast/routes";
 import { createImportRoutes } from "./features/imports/import.routes";
 import { createIosCaptureRoutes, type IosCaptureOptions } from "./features/imports/ios-capture.routes";
+import { aiPrivacyResponse, type AiPrivacy } from "./features/privacy/ai-privacy";
 import { createTransactionRoutes } from "./features/transactions/transaction.routes";
 import type { Storage } from "./infrastructure/storage";
 import { apiError, hasSameOrigin, json, privateApiResponse } from "./shared/http";
@@ -20,6 +21,7 @@ export type AppOptions = {
   categoriesEnabled?: boolean;
   iosShortcutCapture?: IosCaptureOptions;
   accountLedgerEnabled?: boolean;
+  aiPrivacy?: AiPrivacy;
 };
 
 // The API's single seam. The Worker adapter and the Vite bridge both call the
@@ -38,6 +40,7 @@ export function createApp(options: AppOptions) {
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
+    isAiEnabled: options.aiPrivacy?.isEnabled,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
     getForecast: forecast?.getForecast,
     loadCategories: categories ? () => categories.list() : undefined,
@@ -59,6 +62,9 @@ export function createApp(options: AppOptions) {
       if (captureResponse) return captureResponse;
       if (request.headers.get("authorization")?.match(/^Bearer monai_ios_/i)) {
         return json({ error: "دسترسی دستگاه محدود به ثبت پیام بانکی است" }, { status: 403 });
+      }
+      if (path === "/api/settings/ai-privacy" && options.aiPrivacy) {
+        return (await aiPrivacyResponse(request, options.aiPrivacy)) ?? json({ error: "روش درخواست مجاز نیست" }, { status: 405 });
       }
       return (
         (await chatRoutes(request, path)) ??
