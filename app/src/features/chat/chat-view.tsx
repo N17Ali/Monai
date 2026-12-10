@@ -85,7 +85,7 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
   function submit(prompt = input) {
     const text = prompt.trim();
     if (!text || text.length > MAX_CHAT_TEXT_LENGTH || inFlight || limitReached) return;
-    setInput("");
+    if (prompt === input) setInput("");
     void sendMessage({ text }, { body: { text, idempotencyKey: crypto.randomUUID() } });
   }
 

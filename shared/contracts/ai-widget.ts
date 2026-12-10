@@ -16,7 +16,9 @@ const base = {
   source: z.strictObject({ queryId: z.uuid(), verifiedOnly: z.literal(true) }),
   warnings: z.array(z.string().max(200)).max(8),
 };
-const series = z.array(z.strictObject({ key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), label })).min(1).max(4);
+const series = z.array(z.strictObject({
+  key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).refine((value) => value !== "label"), label,
+})).min(1).max(4);
 const points = z.array(z.strictObject({ label, values: z.array(money).min(1).max(4) }));
 
 export const aiWidgetSchema = z.discriminatedUnion("type", [
