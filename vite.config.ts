@@ -7,9 +7,10 @@ import { devApi } from "./scripts/dev-api";
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "");
   const aiApiKey = process.env.GOOGLE_API_KEY ?? environment.GOOGLE_API_KEY;
+  const chatGenui = (process.env.CHAT_GENUI ?? environment.CHAT_GENUI) === "true";
   return {
   root: fileURLToPath(new URL("./app", import.meta.url)),
-  plugins: [react(), tailwindcss(), devApi({ aiApiKey })],
+  plugins: [react(), tailwindcss(), devApi({ aiApiKey, chatGenui })],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./app/src", import.meta.url)),

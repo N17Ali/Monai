@@ -38,13 +38,13 @@ async function pipeWebResponse(webResponse: Response, response: ServerResponse) 
 
 // Vite dev bridge: the same application the Worker serves, over in-memory
 // storage. There is no separate dev route implementation to keep in sync.
-export function devApi(options: { aiApiKey?: string }): Plugin {
+export function devApi(options: { aiApiKey?: string; chatGenui?: boolean }): Plugin {
   return {
     name: "monai-dev-api",
     configureServer(server) {
       const app = createApp({
         storage: createMemoryStorage(USER_ID),
-        config: { aiApiKey: options.aiApiKey, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
+        config: { aiApiKey: options.aiApiKey, chatGenui: options.chatGenui, chatHistoryLimit: CHAT_HISTORY_LIMIT, createChatModel },
       });
       server.middlewares.use(async (request, response, next) => {
         if (!request.url?.startsWith("/api/")) return next();

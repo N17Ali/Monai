@@ -5,7 +5,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AI_PUBLIC_ERROR, CHAT_HISTORY_LIMIT, MAX_CHAT_TEXT_LENGTH } from "@shared/contracts/ai";
 import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
-import { Markdown } from "@/components/ai-elements/markdown";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ThinkingDots } from "@/components/ai-elements/thinking";
@@ -13,13 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useIsDesktop } from "@/shared/hooks/use-is-desktop";
 import { useConversationTabs } from "./conversation-tabs";
+import { ChatMessageParts, visibleAssistantParts } from "./widgets/message-parts";
 
 function textParts(message: UIMessage) {
   return message.parts.filter((part): part is { type: "text"; text: string } => part.type === "text");
-}
-
-function hasVisibleText(message: UIMessage) {
-  return textParts(message).some((part) => part.text !== "");
 }
 
 function ChatConversation({ initialMessages, conversationId, onNewConversation }: { initialMessages: UIMessage[]; conversationId: string; onNewConversation: () => void }) {
@@ -35,8 +31,8 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
   const lastMessage = messages.at(-1);
   const promptTooLong = input.length > MAX_CHAT_TEXT_LENGTH;
   const limitReached = messages.length >= CHAT_HISTORY_LIMIT;
-  const awaitingAnswer =
-    (status === "submitted" || status === "streaming") && (lastMessage?.role !== "assistant" || !hasVisibleText(lastMessage));
+  const inFlight = status === "submitted" || status === "streaming";
+  const awaitingAnswer = inFlight && (lastMessage?.role !== "assistant" || visibleAssistantParts(lastMessage, true).length === 0);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -86,9 +82,9 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
     if (nearBottom) element.scrollTop = element.scrollHeight;
   }, [messages, awaitingAnswer]);
 
-  function submit() {
-    const text = input.trim();
-    if (!text || text.length > MAX_CHAT_TEXT_LENGTH || status === "submitted" || status === "streaming") return;
+  function submit(prompt = input) {
+    const text = prompt.trim();
+    if (!text || text.length > MAX_CHAT_TEXT_LENGTH || inFlight || limitReached) return;
     setInput("");
     void sendMessage({ text }, { body: { text, idempotencyKey: crypto.randomUUID() } });
   }
@@ -117,13 +113,18 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
           {messages.length === 0 ? (
             <><ConversationEmptyState title="از وضعیت مالی‌ات بپرس" description="پاسخ‌ها فقط بر اساس تراکنش‌های تأییدشده هستند." /><div className="mx-auto grid w-full max-w-3xl gap-2 p-4 sm:grid-cols-2">{["این ماه چقدر خرج کردم؟", "بیشترین هزینه‌ام چه بوده؟", "هزینه‌های حمل‌ونقل چقدر بوده؟", "موجودی حساب‌ها چقدر است؟"].map((prompt) => <Button key={prompt} onClick={() => { setInput(prompt); }} variant="secondary">{prompt}</Button>)}</div></>
           ) : (
-            messages.map((message) => {
-              if (message.role === "assistant" && !hasVisibleText(message)) return null;
+            messages.map((message, index) => {
+              const assistant = message.role === "assistant";
+              const parts = assistant ? visibleAssistantParts(message, inFlight && message === lastMessage) : [];
+              if (assistant && parts.length === 0) return null;
+              const showWidget = parts.some((part) => part.kind !== "text");
+              const previous = messages[index - 1];
+              const prompt = previous?.role === "user" ? textParts(previous).map((part) => part.text).join("") : "";
               return (
                 <Message from={message.role} key={message.id}>
-                  <MessageContent className="flex flex-col gap-3" from={message.role}>
-                    {message.role === "assistant"
-                      ? textParts(message).map((part, index) => <Markdown content={part.text} key={index} />)
+                  <MessageContent className={`flex min-w-0 flex-col gap-3${showWidget ? " w-full max-w-[min(100%,42rem)]" : ""}`} from={message.role}>
+                    {assistant
+                      ? <ChatMessageParts onRefresh={prompt && !inFlight && !limitReached ? () => submit(prompt) : undefined} parts={parts} />
                       : textParts(message).map((part, index) => <MessageResponse key={index}>{part.text}</MessageResponse>)}
                   </MessageContent>
                 </Message>
@@ -137,7 +138,7 @@ function ChatConversation({ initialMessages, conversationId, onNewConversation }
           )}
         </ConversationContent>
       </Conversation>
-      {error && <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 rounded-lg bg-expense/10 p-3 text-sm text-expense" role="alert"><span>{AI_PUBLIC_ERROR} دوباره تلاش کن.</span><Button onClick={() => { const lastUser = [...messages].reverse().find((message) => message.role === "user"); const text = lastUser ? textParts(lastUser).map((part) => part.text).join("") : input; if (lastUser) setMessages(messages.filter((message) => message.id !== lastUser.id)); if (text) void sendMessage({ text }); }} variant="outline">تلاش دوباره</Button></div>}
+      {error && <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 rounded-lg bg-expense/10 p-3 text-sm text-expense" role="alert"><span>{AI_PUBLIC_ERROR} دوباره تلاش کن.</span><Button onClick={() => { const lastUser = [...messages].reverse().find((message) => message.role === "user"); const text = lastUser ? textParts(lastUser).map((part) => part.text).join("") : input; if (lastUser) setMessages(messages.filter((message) => message.id !== lastUser.id)); submit(text); }} variant="outline">تلاش دوباره</Button></div>}
       {limitReached && <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-muted p-3 text-sm text-muted-foreground" role="status"><span>این گفت‌وگو به سقف {new Intl.NumberFormat("fa-IR").format(CHAT_HISTORY_LIMIT)} پیام رسیده است. برای ادامه، گفت‌وگوی جدید باز کن.</span><Button onClick={onNewConversation} size="sm" variant="outline">گفت‌وگوی جدید</Button></div>}
       <PromptInput className="mx-auto mt-1 w-full max-w-3xl" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <PromptInputTextarea

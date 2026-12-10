@@ -1,5 +1,6 @@
 import { convertToModelMessages, generateId, stepCountIs, streamText, type UIMessage } from "ai";
 import { chatRequestSchema, AI_PUBLIC_ERROR } from "../../../shared/contracts/ai";
+import { FINANCIAL_WIDGET_PART, FINANCIAL_WIDGET_TOOL } from "../../../shared/contracts/ai-widget";
 import { ApiError } from "../../../shared/contracts/api";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { parseJson } from "../../shared/http";
@@ -8,6 +9,7 @@ import type { ChatStorage } from "./chat.storage";
 import { createAccountBalancesTool, createTransactionItemsTool } from "./financial-context";
 import { buildSystemPrompt } from "./system-prompt";
 import { createListNotesTool, createSummarizeTool } from "./summary";
+import { createFinancialWidgetTool } from "./widgets/financial-widget";
 
 export type ChatModelFactory = (apiKey: string) => Parameters<typeof streamText>[0]["model"];
 
@@ -16,6 +18,7 @@ export type ChatConfig = {
   chatHistoryLimit: number;
   createChatModel: ChatModelFactory;
   admitChat?: ChatAdmission;
+  chatGenui?: boolean;
 };
 
 // Chat application module: request handling and the model boundary live behind
@@ -42,7 +45,11 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
       if (!conversationId || !(await chat.hasConversation(conversationId))) {
         throw new ApiError(404, "گفت‌وگو پیدا نشد");
       }
-      return Response.json({ messages: await chat.listMessages(conversationId) });
+      const history = await chat.listMessages(conversationId);
+      const messages = config.chatGenui ? history : history.map((message) => ({
+        ...message, parts: message.parts.filter((part) => part.type !== FINANCIAL_WIDGET_PART),
+      }));
+      return Response.json({ messages });
     }
     if (path !== "/api/chat" || request.method !== "POST") return null;
     if (!config.aiApiKey) return Response.json({ error: "سرویس هوش مصنوعی پیکربندی نشده است" }, { status: 503 });
@@ -68,13 +75,14 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
       const transactions = await loadVerifiedTransactions();
       const result = streamText({
         model: config.createChatModel(config.aiApiKey),
-        system: buildSystemPrompt(),
+        system: buildSystemPrompt() + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
         messages: await convertToModelMessages([...modelHistory, current]),
         tools: {
           summarize_transactions: createSummarizeTool(transactions),
           list_notes: createListNotesTool(transactions),
           list_transaction_items: createTransactionItemsTool(transactions),
           get_account_balances: createAccountBalancesTool(transactions),
+          ...(config.chatGenui ? { [FINANCIAL_WIDGET_TOOL]: createFinancialWidgetTool(transactions) } : {}),
         },
         maxOutputTokens: 2_048,
         abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),

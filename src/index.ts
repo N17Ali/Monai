@@ -20,6 +20,7 @@ export default {
         aiApiKey: env.GOOGLE_API_KEY,
         chatHistoryLimit: CHAT_HISTORY_LIMIT,
         createChatModel,
+        chatGenui: env.CHAT_GENUI === "true",
         admitChat: createD1ChatAdmission(env.DB, USER_ID),
       },
     });
