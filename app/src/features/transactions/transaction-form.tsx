@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Calendar, TimePicker } from "@jalali-js/react";
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -85,23 +85,27 @@ export function TransactionForm({ defaultValues, resetKey, pending, submitLabel,
   onCategoryOnlySubmit?: (categoryId: string | null) => void;
 }) {
   const form = useForm<TransactionFormValues>({ resolver: zodResolver(formSchema), defaultValues });
-  const submit = form.handleSubmit((values) => {
-    const categoryId = form.getFieldState("categoryId").isDirty ? values.categoryId : undefined;
-    if (categoryId !== undefined && onCategoryOnlySubmit &&
-      !form.getFieldState("kind").isDirty && !form.getFieldState("amountToman").isDirty &&
-      !form.getFieldState("occurredAt").isDirty && !form.getFieldState("note").isDirty) {
-      onCategoryOnlySubmit(categoryId);
-      return;
-    }
+  const submitFullForm = form.handleSubmit((values) => {
     const picked = values.occurredAt;
     onSubmit({
       kind: values.kind,
       amountToman: values.amountToman,
       occurredAt: jalaliToIso(picked.year, picked.month, picked.day, picked.hour, picked.minute),
       note: values.note,
-      categoryId,
+      categoryId: form.getFieldState("categoryId").isDirty ? values.categoryId : undefined,
     });
   });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    const categoryId = form.getFieldState("categoryId").isDirty ? form.getValues("categoryId") : undefined;
+    if (categoryId !== undefined && onCategoryOnlySubmit &&
+      !form.getFieldState("kind").isDirty && !form.getFieldState("amountToman").isDirty &&
+      !form.getFieldState("occurredAt").isDirty && !form.getFieldState("note").isDirty) {
+      event.preventDefault();
+      onCategoryOnlySubmit(categoryId);
+      return;
+    }
+    void submitFullForm(event);
+  }
 
   return <form aria-busy={pending} className="mt-5" onSubmit={submit}>
     <fieldset className="space-y-4 disabled:opacity-70" disabled={pending}>
