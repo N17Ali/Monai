@@ -2,6 +2,7 @@ import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import type { Database } from "../../infrastructure/db/client";
 import { transactions, type TransactionRow } from "../../infrastructure/db/schema";
+import { createD1CategoryBulk } from "../categories/category.bulk.d1";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
 function toTransaction(row: TransactionRow): Transaction {
@@ -41,6 +42,7 @@ function isUniqueViolation(error: unknown) {
 export function createD1TransactionStorage(db: Database, userId: string): TransactionStorage {
   const verifiedById = (id: string) => and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified"));
   return {
+    categoryBulk: createD1CategoryBulk(db, userId),
     createDraft: async (draft) => {
       try {
         await db.insert(transactions).values({

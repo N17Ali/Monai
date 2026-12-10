@@ -1,11 +1,20 @@
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { categoryTypeFor } from "../../../shared/contracts/category";
+import { bulkCandidates, bulkLifetimeMs, bulkReviewWindow, previewResult, type BulkEntry, type BulkOperation } from "../categories/category.bulk";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
-type Record = { transaction: Transaction; fingerprint: string | null; createdAt: string };
+type Record = { transaction: Transaction; fingerprint: string | null; createdAt: string; revision: number };
 
 function toRecord(transaction: Transaction, createdAt: string): Record {
-  return { transaction, fingerprint: null, createdAt };
+  return { transaction, fingerprint: null, createdAt, revision: 0 };
+}
+
+function updateRecord(record: Record, next: Transaction) {
+  const { transaction: current } = record;
+  if (current.kind !== next.kind || current.amountRial !== next.amountRial || current.occurredAt !== next.occurredAt ||
+      current.userNote !== next.userNote || current.categoryId !== next.categoryId || current.categorySource !== next.categorySource ||
+      current.categoryAssignedAt !== next.categoryAssignedAt || current.status !== next.status) record.revision++;
+  record.transaction = next;
 }
 
 function compareVerified(a: Transaction, b: Transaction) {
@@ -34,12 +43,52 @@ function correctedCategory(current: Transaction, kind: Transaction["kind"], cate
 export function createMemoryTransactionStorage(_userId: string, seed: Transaction[] = []): TransactionStorage {
   const records = new Map<string, Record>();
   const fingerprintIndex = new Map<string, string>();
+  const operations = new Map<string, BulkOperation & { entries: BulkEntry[] }>();
 
   for (const transaction of seed) records.set(transaction.id, toRecord(transaction, transaction.occurredAt));
 
   const verified = () => [...records.values()].filter((record) => record.transaction.status === "verified").map((record) => record.transaction).sort(compareVerified);
 
   return {
+    categoryBulk: {
+      get: async (token) => operations.get(token) ?? null,
+      preview: async (cue, categoryId, now) => {
+        const selection = bulkCandidates(verified().slice(0, bulkReviewWindow).map((transaction) => ({
+          ...transaction,
+          revision: records.get(transaction.id)!.revision,
+        })), cue);
+        if (!selection.entries.length) return previewResult(null, selection);
+        for (const [token, item] of operations) {
+          if (item.expiresAt < now - 86_400_000) operations.delete(token);
+        }
+        const operation = { token: crypto.randomUUID(), categoryId, kind: cue.kind, state: "previewed" as const, expiresAt: now + bulkLifetimeMs, entries: selection.entries };
+        operations.set(operation.token, operation);
+        return previewResult(operation, selection);
+      },
+      transition: async ({ token }, action, now) => {
+        const operation = operations.get(token);
+        if (!operation) return false;
+        const takingEffect = action === "apply";
+        const next = takingEffect ? "applied" : "undone";
+        if (operation.state === next) return true;
+        if (operation.expiresAt < now || operation.state !== (takingEffect ? "previewed" : "applied")) return false;
+        const target = takingEffect ? operation.categoryId : null;
+        const matched: Record[] = [];
+        for (const entry of operation.entries) {
+          const record = records.get(entry.id);
+          if (!record || record.revision !== entry.revision + (takingEffect ? 0 : 1) ||
+            record.transaction.status !== "verified" || record.transaction.kind !== operation.kind ||
+            record.transaction.categoryId !== (takingEffect ? null : operation.categoryId)) return false;
+          matched.push(record);
+        }
+        const assignedAt = new Date(now).toISOString();
+        for (const record of matched) {
+          updateRecord(record, { ...record.transaction, categoryId: target, categorySource: "manual", categoryAssignedAt: assignedAt });
+        }
+        operations.set(token, { ...operation, state: next, expiresAt: takingEffect ? now + bulkLifetimeMs : operation.expiresAt });
+        return true;
+      },
+    },
     createDraft: async (draft) => {
       if (fingerprintIndex.has(draft.fingerprint)) return { status: "duplicate" };
       const transaction: Transaction = {
@@ -59,7 +108,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         categoryId: null,
         originalMessage: draft.originalMessage,
       };
-      records.set(draft.id, { transaction, fingerprint: draft.fingerprint, createdAt: new Date().toISOString() });
+      records.set(draft.id, { transaction, fingerprint: draft.fingerprint, createdAt: new Date().toISOString(), revision: 0 });
       fingerprintIndex.set(draft.fingerprint, draft.id);
       return { status: "created", id: draft.id };
     },
@@ -98,7 +147,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
     verify: async (id, correction) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "needs_review") return false;
-      record.transaction = {
+      updateRecord(record, {
         ...record.transaction,
         kind: correction.kind,
         amountRial: correction.amountRial,
@@ -106,20 +155,20 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         occurredAt: correction.occurredAt ?? record.transaction.occurredAt,
         status: "verified",
         ...correctedCategory(record.transaction, correction.kind, correction.categoryId),
-      };
+      });
       return true;
     },
     reject: async (id) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "needs_review") return false;
-      record.transaction = { ...record.transaction, status: "rejected" };
+      updateRecord(record, { ...record.transaction, status: "rejected" });
       return true;
     },
     updateVerified: async (id, correction) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;
       const { categoryId, ...fields } = correction;
-      record.transaction = { ...record.transaction, ...fields, ...correctedCategory(record.transaction, fields.kind, categoryId) };
+      updateRecord(record, { ...record.transaction, ...fields, ...correctedCategory(record.transaction, fields.kind, categoryId) });
       return true;
     },
     getVerifiedKind: async (id) => {
@@ -130,7 +179,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified" || record.transaction.kind !== expectedKind) return false;
       if (record.transaction.categoryId !== categoryId || record.transaction.categorySource !== "manual") {
-        record.transaction = { ...record.transaction, ...assignment(categoryId) };
+        updateRecord(record, { ...record.transaction, ...assignment(categoryId) });
       }
       return true;
     },

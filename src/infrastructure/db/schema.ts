@@ -20,6 +20,7 @@ export const transactions = sqliteTable(
     categoryId: text("category_id"),
     categorySource: text("category_source", { enum: ["manual"] }),
     categoryAssignedAt: text("category_assigned_at"),
+    categoryRevision: integer("category_revision").notNull().default(0),
     originalMessage: text("original_message"),
     fingerprint: text("fingerprint"),
     extractionMeta: text("extraction_meta"),
