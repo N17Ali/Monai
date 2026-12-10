@@ -13,14 +13,14 @@ const transaction = (overrides: Partial<Transaction>): Transaction => ({
 describe("monthly totals", () => {
   const now = new Date("2024-05-23T10:00:00.000Z");
 
-  it("sums income and expense only for the current Tehran Jalali month", () => {
+  it("sums income and expense for the current Tehran Jalali month, excluding transfers", () => {
     const totals = monthlyTotals([
       transaction({ id: "in-now", kind: "income", amountRial: 2000000, occurredAt: "2024-05-22T20:30:00.000Z" }),
       transaction({ id: "out-now", kind: "expense", amountRial: 400000, occurredAt: "2024-05-23T08:00:00.000Z" }),
       transaction({ id: "in-last-month", kind: "income", amountRial: 9000000, occurredAt: "2024-04-20T10:00:00.000Z" }),
       transaction({ id: "transfer", kind: "transfer_in", amountRial: 500000, occurredAt: "2024-05-23T09:00:00.000Z" }),
     ], now);
-    expect(totals).toEqual({ incomeRial: 2500000, expenseRial: 400000, netRial: 2100000 });
+    expect(totals).toEqual({ incomeRial: 2000000, expenseRial: 400000, netRial: 1600000 });
   });
 
   it("excludes days that fall in the previous Jalali month even mid-week", () => {
