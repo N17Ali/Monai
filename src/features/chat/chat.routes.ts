@@ -20,7 +20,7 @@ export type ChatConfig = {
 
 // Chat application module: request handling and the model boundary live behind
 // this interface. The storage port is injected so D1 and in-memory share it.
-export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]> }) {
+export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfig; loadVerifiedTransactions: () => Promise<Transaction[]>; isAiEnabled?: () => Promise<boolean> }) {
   const { chat, config, loadVerifiedTransactions } = options;
   const admitChat = config.admitChat ?? createMemoryChatAdmission();
   return async function chatRoutes(request: Request, path: string): Promise<Response | null> {
@@ -45,6 +45,7 @@ export function createChatRoutes(options: { chat: ChatStorage; config: ChatConfi
       return Response.json({ messages: await chat.listMessages(conversationId) });
     }
     if (path !== "/api/chat" || request.method !== "POST") return null;
+    if (options.isAiEnabled && !(await options.isAiEnabled())) throw new ApiError(403, "هوش مصنوعی در تنظیمات غیرفعال است");
     if (!config.aiApiKey) return Response.json({ error: "سرویس هوش مصنوعی پیکربندی نشده است" }, { status: 503 });
     const { conversationId, idempotencyKey, text } = await parseJson(request, chatRequestSchema, 16 * 1024);
     if (!(await chat.hasConversation(conversationId))) throw new ApiError(404, "گفت‌وگو پیدا نشد");

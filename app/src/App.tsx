@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { AppShell } from "@/app/app-shell";
 import { viewParser, type View } from "@/app/navigation";
+import { AiPrivacySettings } from "@/features/auth/ai-privacy-settings";
 import { enrichmentQuery } from "@/features/enrichment/api";
 import { Home } from "@/features/home/home-view";
 import { EnrichmentView } from "@/features/enrichment/enrichment-view";
@@ -28,7 +29,7 @@ export default function App() {
     transactions: <TransactionsView onImport={() => capture.choose("clipboard")} onManual={() => capture.choose("manual")} />,
     enrichment: <EnrichmentView />,
     chat: <Suspense fallback={<p className="text-sm text-muted-foreground" role="status">در حال آماده‌سازی گفت‌وگو...</p>}><ChatView /></Suspense>,
-    settings: <Settings />,
+    settings: <><Settings />{import.meta.env.PROD && <AiPrivacySettings />}</>,
   };
   return <AppShell onCapture={capture.open} onView={(value) => void setView(value)} pendingCount={data?.count ?? 0} view={view}>{content[view]}<CaptureSheet capture={capture.step} onCaptureChange={capture.setStep} onCreated={capture.review} /></AppShell>;
 }

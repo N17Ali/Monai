@@ -5,6 +5,7 @@ import { createAuthenticatedApp } from "./features/auth/auth.routes";
 import { createAuthService } from "./features/auth/auth.service";
 import { createD1ChatAdmission } from "./features/chat/chat.admission";
 import { createChatModel } from "./features/chat/model";
+import { createD1AiPrivacy } from "./features/privacy/ai-privacy";
 import { createDb } from "./infrastructure/db/client";
 import { createD1Storage } from "./infrastructure/storage.d1";
 import { json, privateApiResponse } from "./shared/http";
@@ -28,6 +29,7 @@ export default {
     });
     const app = createAuthenticatedApp(auth, (userId) => createApp({
       storage: createD1Storage(db, userId),
+      aiPrivacy: createD1AiPrivacy(env.DB, userId),
       config: {
         aiApiKey: env.GOOGLE_API_KEY,
         chatHistoryLimit: CHAT_HISTORY_LIMIT,

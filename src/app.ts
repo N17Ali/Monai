@@ -1,6 +1,7 @@
 import { createChatRoutes, type ChatConfig } from "./features/chat/chat.routes";
 import { createEnrichmentRoutes } from "./features/enrichment/enrichment.routes";
 import { createImportRoutes } from "./features/imports/import.routes";
+import { aiPrivacyResponse, type AiPrivacy } from "./features/privacy/ai-privacy";
 import { createTransactionRoutes } from "./features/transactions/transaction.routes";
 import type { Storage } from "./infrastructure/storage";
 import { apiError, hasSameOrigin, json, privateApiResponse } from "./shared/http";
@@ -8,6 +9,7 @@ import { apiError, hasSameOrigin, json, privateApiResponse } from "./shared/http
 export type AppOptions = {
   storage: Storage;
   config: ChatConfig;
+  aiPrivacy?: AiPrivacy;
 };
 
 // The API's single seam. The Worker adapter and the Vite bridge both call the
@@ -19,6 +21,7 @@ export function createApp(options: AppOptions) {
   const chatRoutes = createChatRoutes({
     chat: storage.chat,
     config: options.config,
+    isAiEnabled: options.aiPrivacy?.isEnabled,
     loadVerifiedTransactions: () => storage.transactions.listVerified(),
   });
   const transactionRoutes = createTransactionRoutes(storage.transactions);
@@ -30,6 +33,9 @@ export function createApp(options: AppOptions) {
     if (path === "/api/health") return json({ ok: true });
     if (!hasSameOrigin(request)) return json({ error: "مبدأ درخواست مجاز نیست" }, { status: 403 });
     try {
+      if (path === "/api/settings/ai-privacy" && options.aiPrivacy) {
+        return (await aiPrivacyResponse(request, options.aiPrivacy)) ?? json({ error: "روش درخواست مجاز نیست" }, { status: 405 });
+      }
       return (
         (await chatRoutes(request, path)) ??
         (await transactionRoutes(request, path)) ??
