@@ -74,6 +74,7 @@ describe("server financial presentation", () => {
     expect(history.messages[1].parts).toEqual(expect.arrayContaining([expect.objectContaining({
       type: FINANCIAL_WIDGET_PART, state: "output-available", output: expect.objectContaining({ widget: expect.objectContaining({ type: "bar" }) }),
     })]));
+    expect(await (await app(new Request("https://monai.test/api/chat/messages"))).json()).toEqual(history);
     const disabled = createApp({ storage, config });
     expect(JSON.stringify(await (await disabled(request)).json())).not.toContain(FINANCIAL_WIDGET_PART);
     expect((await storage.chat.listMessages("conversation-1"))[1].parts.some((part) => part.type === FINANCIAL_WIDGET_PART)).toBe(true);
