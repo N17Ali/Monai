@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   const aiApiKey = process.env.GOOGLE_API_KEY ?? environment.GOOGLE_API_KEY;
   return {
   root: fileURLToPath(new URL("./app", import.meta.url)),
-  plugins: [react(), tailwindcss(), devApi({ aiApiKey })],
+  plugins: [react(), tailwindcss(), devApi({ aiApiKey, iosShortcutCapture: (process.env.IOS_SHORTCUT_CAPTURE ?? environment.IOS_SHORTCUT_CAPTURE) === "true" })],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./app/src", import.meta.url)),

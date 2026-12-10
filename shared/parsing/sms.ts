@@ -149,5 +149,6 @@ export function parseSms(text: string) {
 }
 
 export function containsSensitiveCode(text: string) {
-  return /(رمز\s*(پویا|یکبار|یک\s*بار)?|کد\s*(ورود|تایید|تأیید)|\bOTP\b|verification\s*code)/i.test(text);
+  const normalized = text.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+  return /(?:رمز|[کك]د\s*(?:ورود|تا[یي]ید|تأ[یي]ید|احراز\s*هو[یي]ت)|\bOTP\b|\bverification\s*code\b|\bone[\s-]*time\s*(?:password|code|pin)\b|\bpasscode\b)/i.test(normalized);
 }

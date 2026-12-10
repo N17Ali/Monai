@@ -46,3 +46,9 @@ bun run deploy
 ```
 
 Local development uses an in-memory Vite API adapter. Production requests are handled by `src/index.ts` and persisted through Drizzle to D1.
+
+## iPhone Shortcut capture
+
+Set `IOS_SHORTCUT_CAPTURE=true` in the local development environment to try device setup from Settings or Capture on the loopback Vite server. The built-in connection test uses no bank message. Device keys expire after 90 days and can be rotated or revoked from Settings. For an app-level retry, reuse the same optional `requestId`.
+
+The production Worker leaves capture disabled pending a verified browser-session identity adapter and a staging ingress that allows the two device POST paths. `createD1IosCapture` takes the verified session owner lookup and selects the transaction store using the device's stored owner. Apply the additive migration in staging first, then verify locked and unlocked automation, sender restrictions, offline replay, manual Shortcut use, and API latency on a real iPhone before rollout.

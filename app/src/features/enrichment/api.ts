@@ -6,4 +6,5 @@ export const enrichmentKeys = { all: ["enrichment"] as const };
 export const enrichmentQuery = queryOptions({
   queryKey: enrichmentKeys.all,
   queryFn: async () => enrichmentListResponseSchema.parse(await api<unknown>("/api/enrichment")),
+  refetchOnWindowFocus: "always",
 });

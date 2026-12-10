@@ -48,6 +48,9 @@ describe("bank SMS parsing", () => {
 
   it("blocks OTP messages", () => {
     expect(containsSensitiveCode("رمز پویا ۱۲۳۴۵۶")).toBe(true);
+    expect(containsSensitiveCode("کد‌احراز هویت ۱۲۳۴۵۶")).toBe(true);
+    expect(containsSensitiveCode("Your one-time code is 123456")).toBe(true);
+    expect(containsSensitiveCode("بانک ملت پرداخت ۱۲۳۴ ریال، کد پیگیری ۱۲۳۴۵۶")).toBe(false);
   });
 });
 

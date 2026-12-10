@@ -1,10 +1,10 @@
 import type { Transaction } from "../../../shared/contracts/transaction";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
-type Record = { transaction: Transaction; fingerprint: string | null; createdAt: string };
+type Record = { transaction: Transaction; fingerprints: string[]; createdAt: string };
 
 function toRecord(transaction: Transaction, createdAt: string): Record {
-  return { transaction, fingerprint: null, createdAt };
+  return { transaction, fingerprints: [], createdAt };
 }
 
 function compareVerified(a: Transaction, b: Transaction) {
@@ -27,7 +27,10 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
 
   return {
     createDraft: async (draft) => {
-      if (fingerprintIndex.has(draft.fingerprint)) return { status: "duplicate" };
+      const fingerprints = [`raw:${draft.fingerprint}`];
+      if (draft.canonicalFingerprint) fingerprints.push(`canonical:${draft.canonicalFingerprint}`);
+      if (draft.captureRequestKey) fingerprints.push(`request:${draft.captureRequestKey}`);
+      if (records.has(draft.id) || fingerprints.some((key) => fingerprintIndex.has(key))) return { status: "duplicate" };
       const transaction: Transaction = {
         id: draft.id,
         source: draft.source,
@@ -45,8 +48,8 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         categoryId: null,
         originalMessage: draft.originalMessage,
       };
-      records.set(draft.id, { transaction, fingerprint: draft.fingerprint, createdAt: new Date().toISOString() });
-      fingerprintIndex.set(draft.fingerprint, draft.id);
+      records.set(draft.id, { transaction, fingerprints, createdAt: new Date().toISOString() });
+      for (const key of fingerprints) fingerprintIndex.set(key, draft.id);
       return { status: "created", id: draft.id };
     },
     createVerified: async (input: NewVerifiedTransaction) => {
@@ -109,7 +112,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;
       records.delete(id);
-      if (record.fingerprint != null && fingerprintIndex.get(record.fingerprint) === id) fingerprintIndex.delete(record.fingerprint);
+      for (const key of record.fingerprints) fingerprintIndex.delete(key);
       return true;
     },
   };
