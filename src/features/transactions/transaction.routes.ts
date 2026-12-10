@@ -1,4 +1,5 @@
 import { manualTransactionSchema, verifiedTransactionUpdateSchema } from "../../../shared/contracts/transaction";
+import { transactionCategoryPatch } from "../../../shared/contracts/category";
 import { tomanToRial } from "../../../shared/money";
 import { json, parseJson } from "../../shared/http";
 import { assertSelectableCategory } from "../categories/category.routes";
@@ -41,6 +42,16 @@ export function createTransactionRoutes(storage: TransactionStorage, categories?
       return json({ status: "verified", id }, { status: 201 });
     }
     const transactionMatch = path.match(/^\/api\/transactions\/([^/]+)$/);
+    const categoryMatch = path.match(/^\/api\/transactions\/([^/]+)\/category$/);
+    if (categoryMatch && request.method === "PATCH" && categories) {
+      const id = decodeURIComponent(categoryMatch[1]);
+      const { categoryId } = await parseJson(request, transactionCategoryPatch);
+      const kind = await storage.getVerifiedKind(id);
+      if (kind === null) return json({ error: "تراکنش پیدا نشد" }, { status: 404 });
+      await assertSelectableCategory(categories, categoryId, kind);
+      const updated = await storage.setVerifiedCategory(id, kind, categoryId);
+      return updated ? json({ status: "updated", id }) : json({ error: "تراکنش یا دسته تغییر کرده است" }, { status: 409 });
+    }
     if (transactionMatch && request.method === "PATCH") {
       const id = decodeURIComponent(transactionMatch[1]);
       const input = await parseJson(request, verifiedTransactionUpdateSchema);

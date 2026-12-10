@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import type { Database } from "../../infrastructure/db/client";
 import { transactions, type TransactionRow } from "../../infrastructure/db/schema";
@@ -39,6 +39,7 @@ function isUniqueViolation(error: unknown) {
 // D1 adapter behind the transaction persistence seam. Identity is closed over
 // here, so no route or domain module needs the user id or a Drizzle handle.
 export function createD1TransactionStorage(db: Database, userId: string): TransactionStorage {
+  const verifiedById = (id: string) => and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified"));
   return {
     createDraft: async (draft) => {
       try {
@@ -142,6 +143,30 @@ export function createD1TransactionStorage(db: Database, userId: string): Transa
         .where(and(eq(transactions.id, id), eq(transactions.userId, userId), eq(transactions.status, "verified")))
         .returning({ id: transactions.id });
       return rows.length > 0;
+    },
+    getVerifiedKind: async (id) => {
+      const [row] = await db.select({ kind: transactions.kind }).from(transactions).where(verifiedById(id)).limit(1);
+      return (row?.kind as Transaction["kind"] | undefined) ?? null;
+    },
+    setVerifiedCategory: async (id, expectedKind, categoryId) => {
+      const now = new Date().toISOString();
+      try {
+        const rows = await db.update(transactions)
+          .set({
+            categoryId,
+            categorySource: "manual",
+            categoryAssignedAt: sql`case when ${transactions.categoryId} is ${categoryId} and ${transactions.categorySource} = 'manual'
+              then ${transactions.categoryAssignedAt} else ${now} end`,
+          })
+          .where(and(verifiedById(id), eq(transactions.kind, expectedKind)))
+          .returning({ id: transactions.id });
+        return rows.length > 0;
+      } catch (error) {
+        // The category can be archived between the application check and the write.
+        const cause = error instanceof Error ? error.cause : null;
+        if ([error, cause].some((item) => item instanceof Error && item.message.includes("invalid_transaction_category"))) return false;
+        throw error;
+      }
     },
     deleteVerified: async (id) => {
       const rows = await db

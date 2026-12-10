@@ -76,22 +76,30 @@ export function newTransactionFormValues(): TransactionFormValues {
   return { kind: "expense", amountToman: 0, occurredAt: { year: now.jy, month: now.jm, day: now.jd, hour: now.hour, minute: now.minute }, note: "" };
 }
 
-export function TransactionForm({ defaultValues, resetKey, pending, submitLabel, onSubmit }: {
+export function TransactionForm({ defaultValues, resetKey, pending, submitLabel, onSubmit, onCategoryOnlySubmit }: {
   defaultValues: TransactionFormValues;
   resetKey: string;
   pending: boolean;
   submitLabel: string;
   onSubmit: (values: TransactionFormSubmit) => void;
+  onCategoryOnlySubmit?: (categoryId: string | null) => void;
 }) {
   const form = useForm<TransactionFormValues>({ resolver: zodResolver(formSchema), defaultValues });
   const submit = form.handleSubmit((values) => {
+    const categoryId = form.getFieldState("categoryId").isDirty ? values.categoryId : undefined;
+    if (categoryId !== undefined && onCategoryOnlySubmit &&
+      !form.getFieldState("kind").isDirty && !form.getFieldState("amountToman").isDirty &&
+      !form.getFieldState("occurredAt").isDirty && !form.getFieldState("note").isDirty) {
+      onCategoryOnlySubmit(categoryId);
+      return;
+    }
     const picked = values.occurredAt;
     onSubmit({
       kind: values.kind,
       amountToman: values.amountToman,
       occurredAt: jalaliToIso(picked.year, picked.month, picked.day, picked.hour, picked.minute),
       note: values.note,
-      categoryId: form.getFieldState("categoryId").isDirty ? values.categoryId : undefined,
+      categoryId,
     });
   });
 

@@ -76,5 +76,7 @@ export interface TransactionStorage {
   verify(id: string, correction: TransactionCorrection): Promise<boolean>;
   reject(id: string): Promise<boolean>;
   updateVerified(id: string, correction: VerifiedTransactionUpdate): Promise<boolean>;
+  getVerifiedKind(id: string): Promise<TransactionKind | null>;
+  setVerifiedCategory(id: string, expectedKind: TransactionKind, categoryId: string | null): Promise<boolean>;
   deleteVerified(id: string): Promise<boolean>;
 }

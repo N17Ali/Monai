@@ -122,6 +122,18 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
       record.transaction = { ...record.transaction, ...fields, ...correctedCategory(record.transaction, fields.kind, categoryId) };
       return true;
     },
+    getVerifiedKind: async (id) => {
+      const current = records.get(id)?.transaction;
+      return current?.status === "verified" ? current.kind : null;
+    },
+    setVerifiedCategory: async (id, expectedKind, categoryId) => {
+      const record = records.get(id);
+      if (!record || record.transaction.status !== "verified" || record.transaction.kind !== expectedKind) return false;
+      if (record.transaction.categoryId !== categoryId || record.transaction.categorySource !== "manual") {
+        record.transaction = { ...record.transaction, ...assignment(categoryId) };
+      }
+      return true;
+    },
     deleteVerified: async (id) => {
       const record = records.get(id);
       if (!record || record.transaction.status !== "verified") return false;

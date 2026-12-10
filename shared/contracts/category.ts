@@ -3,6 +3,7 @@ import type { TransactionKind } from "./transaction";
 
 export const categoryType = z.enum(["expense", "income", "other"]);
 export const categoryIdSchema = z.string().min(1).max(100);
+export const transactionCategoryPatch = z.object({ categoryId: categoryIdSchema.nullable() }).strict();
 export const categoryInput = z.object({
   name: z.string().trim().min(1).max(60),
   type: categoryType,

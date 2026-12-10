@@ -26,7 +26,15 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
         <DrawerDescription>اطلاعات تراکنش را اصلاح کن.</DrawerDescription>
       </DrawerHeader>
       <div className="min-h-0 flex-1 p-4">
-        {transaction && <TransactionForm key={transaction.id} defaultValues={editDefaults(transaction)} resetKey={transaction.id} pending={mutation.isPending} submitLabel="ذخیره تغییرات" onSubmit={(values) => mutation.mutate({ id: transaction.id, ...values }, { onSuccess: () => onOpenChange(false) })} />}
+        {transaction && <TransactionForm
+          key={transaction.id}
+          defaultValues={editDefaults(transaction)}
+          resetKey={transaction.id}
+          pending={mutation.isPending}
+          submitLabel="ذخیره تغییرات"
+          onSubmit={(values) => mutation.mutate({ id: transaction.id, ...values }, { onSuccess: () => onOpenChange(false) })}
+          onCategoryOnlySubmit={(categoryId) => mutation.mutate({ id: transaction.id, categoryId }, { onSuccess: () => onOpenChange(false) })}
+        />}
       </div>
     </DrawerContent>
   </Drawer>;

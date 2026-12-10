@@ -50,6 +50,35 @@ const FOOD = "default-food";
 const TRANSPORT = "default-transport";
 
 describe.each(["memory", "d1"] as const)("adaptive category endpoints over %s storage", (backend) => {
+  it("writes only the owner's verified category and records changes once", async () => {
+    const { alice, bob, close, sqlite } = fixture(backend);
+    try {
+      const creation = await alice.call("/transactions/manual", "POST", {
+        ...input, occurredAt: "2026-12-10T07:00:38.420Z", amountToman: 10.1, categoryId: FOOD,
+      });
+      expect(creation.status).toBe(201);
+      const { id } = await creation.json();
+      const [before] = await alice.storage.transactions.listVerified();
+      const patch = `/transactions/${id}/category`;
+      expect((await bob.call(patch, "PATCH", { categoryId: TRANSPORT })).status).toBe(404);
+      expect((await alice.call(patch, "PATCH", { categoryId: TRANSPORT, amountToman: 100 })).status).toBe(400);
+      expect((await alice.call(patch, "PATCH", { categoryId: "default-salary" })).status).toBe(400);
+      expect((await alice.call(patch, "PATCH", { categoryId: TRANSPORT })).status).toBe(200);
+      const [assigned] = await alice.storage.transactions.listVerified();
+      expect(assigned).toEqual({ ...before, categoryId: TRANSPORT, categoryAssignedAt: assigned.categoryAssignedAt });
+      expect((await alice.call(patch, "PATCH", { categoryId: TRANSPORT })).status).toBe(200);
+      expect((await alice.storage.transactions.listVerified())[0]).toEqual(assigned);
+      expect((await alice.call(patch, "PATCH", { categoryId: null })).status).toBe(200);
+      const [cleared] = await alice.storage.transactions.listVerified();
+      expect(cleared).toEqual({ ...assigned, categoryId: null, categoryAssignedAt: cleared.categoryAssignedAt });
+      if (sqlite) expect(sqlite.prepare("SELECT old_category_id, new_category_id FROM category_feedback ORDER BY id").all()).toEqual([
+        { old_category_id: null, new_category_id: FOOD },
+        { old_category_id: FOOD, new_category_id: TRANSPORT },
+        { old_category_id: TRANSPORT, new_category_id: null },
+      ]);
+    } finally { close(); }
+  });
+
   it("verifies with a category and clears it when the kind becomes incompatible", async () => {
     const { alice, close } = fixture(backend);
     try {
