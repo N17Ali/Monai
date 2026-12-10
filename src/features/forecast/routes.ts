@@ -6,7 +6,7 @@ import {
 import { withLegacyBalances } from "../../../shared/parsing/balance";
 import { json, parseJson } from "../../shared/http";
 import { requireActiveAccount, type AccountStorage } from "../accounts/accounts.storage";
-import { accountClosingSeries, projectAccounts } from "../accounts/ledger";
+import { accountClosingSeries, projectAccounts, reconcileAccount } from "../accounts/ledger";
 import type { TransactionStorage } from "../transactions/transaction.storage";
 import { estimateDailySpending } from "./history";
 import { calculateForecast, calendarDay, dayNumber, matchesOccurrence, MAX_FORECAST_DAYS, occursOn, tehranDay } from "./service";
@@ -41,13 +41,16 @@ export function createForecastModule(
     const selectedIds = new Set(preferences?.accountIds ?? []);
     const selected = accountList.filter((account) => selectedIds.has(account.id) && account.status === "active");
     const firstActualDay = calendarDay(dayNumber(today) - 28);
+    const hasRecentDiscrepancy = selected.some((account) =>
+      reconcileAccount(account.id, validSnapshots, currentLedger).some((item) =>
+        tehranDay(new Date(item.to)) >= firstActualDay));
     const actualDays = selected.length === selectedIds.size
       ? accountClosingSeries(selected, validSnapshots, currentLedger, true)
         .filter(({ date }) => date >= firstActualDay && date < today)
       : [];
     return calculateForecast({
       now, until, preferences, accounts: projection, schedules, occurrences, transactions: currentLedger,
-      historicalDailySpending, actualDays, linkedTransactionIds,
+      historicalDailySpending, actualDays, linkedTransactionIds, hasRecentDiscrepancy,
     });
   }
 

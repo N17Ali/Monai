@@ -80,6 +80,7 @@ export function calculateForecast(input: {
   historicalDailySpending: ForecastResult["historicalDailySpending"];
   actualDays: ForecastResult["actualDays"];
   linkedTransactionIds: Set<string>;
+  hasRecentDiscrepancy: boolean;
 }) {
   const { now, preferences, accounts, schedules, occurrences, transactions, until, historicalDailySpending, linkedTransactionIds } = input;
   const today = tehranDay(now);
@@ -117,7 +118,8 @@ export function calculateForecast(input: {
   }
   const result = projectCashflow({ startingBalanceRial, reserveRial, spendingDays, payday: horizon.payday, events });
   const dataQuality = startingBalanceRial === null || horizon.end === null || result.safeDailyRial === null
-    ? "unavailable" : stale || accounts.unassignedTransactionCount > 0 ? "provisional" : "known";
+    ? "unavailable"
+    : stale || accounts.unassignedTransactionCount > 0 || input.hasRecentDiscrepancy ? "provisional" : "known";
   const warnings: string[] = [];
   if (!preferences) warnings.push("برای شروع، حساب‌ها و افق پیش‌بینی را تنظیم کن.");
   if (preferences && !horizon.end) warnings.push(preferences.payday.type === "custom"
@@ -125,6 +127,7 @@ export function calculateForecast(input: {
     : "تاریخ حقوق در بازهٔ پیش‌بینی مشخص نیست.");
   if (preferences && startingBalanceRial === null) warnings.push("ماندهٔ معتبر بعضی حساب‌های انتخاب‌شده در دسترس نیست.");
   if (startingBalanceRial !== null && stale) warnings.push("ماندهٔ دست‌کم یک حساب قدیمی است.");
+  if (input.hasRecentDiscrepancy) warnings.push("در تطبیق اخیر دست‌کم یک حساب مغایرت حل‌نشده وجود دارد.");
   if (startingBalanceRial !== null && result.safeDailyRial === null) warnings.push("برآورد عددی در محدودهٔ مبالغ قابل نمایش نیست.");
   if (accounts.unassignedTransactionCount > 0) warnings.push("بعضی تراکنش‌ها هنوز به حسابی نسبت داده نشده‌اند.");
   if (horizon.end !== null && historicalDailySpending === null) warnings.push("برای برآورد خرج معمول، روزهای تطبیق‌یافتهٔ کافی در دسترس نیست.");
