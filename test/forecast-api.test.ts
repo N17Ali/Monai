@@ -72,6 +72,9 @@ describe.each(["memory", "d1"] as const)("forecast HTTP with %s schedules", (ada
       expect(await alice.forecast()).toMatchObject({ horizonEnd: null, safeToSpendRial: null });
       const accountId = await alice.createAccount();
       expect((await alice.configure(accountId)).status).toBe(200);
+      expect(await alice.forecast()).toMatchObject({
+        actualDays: [{ date: tehranDay(new Date(opening.observedAt)), totalRial: opening.balanceRial }],
+      });
       expect((await bob.configure(accountId)).status).toBe(400);
 
       const response = await alice.send("/scheduled-cashflows", "POST", { ...scheduleInput, accountRef: accountId });
