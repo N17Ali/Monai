@@ -57,4 +57,3 @@ describe("cashflow projection", () => {
     expect(result.firstNegativeDay).toBe(payday);
   });
 });
-

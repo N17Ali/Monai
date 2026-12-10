@@ -67,5 +67,7 @@ export type ForecastResult = {
   assumptions: string[];
   dataQuality: "known" | "provisional" | "unavailable";
   coverage: { selectedAccountCount: number; knownAccountCount: number; oldestBalanceAt: string | null };
+  historicalDailySpending: { sampleDays: number; lowRial: number; baseRial: number; highRial: number } | null;
+  spendingTodayRial: number;
   warnings: string[];
 };

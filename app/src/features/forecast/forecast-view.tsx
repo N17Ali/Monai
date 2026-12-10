@@ -22,6 +22,7 @@ const fieldClass = "rounded-md border border-border bg-background px-2 py-1 text
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 const asciiDigits = (value: string) => value.replace(/[۰-۹٠-٩]/gu, (digit) => String(digit.charCodeAt(0) % 16));
 const amount = (value: number | null) => value === null ? "نامشخص" : formatToman(value);
+const budget = (value: number | null) => amount(value === null ? value : Math.floor(value / 10) * 10);
 const jqDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
   dateStyle: "medium", timeZone: "Asia/Tehran",
 });
@@ -56,8 +57,8 @@ export function ForecastView() {
       {result.horizonEnd !== null && <>
         <p className="text-sm">تا <bdi>{result.horizonEnd}</bdi> · {result.spendingDayCount.toLocaleString("fa-IR")} روز خرج</p>
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-          <div><dt>بودجهٔ کل</dt><dd className="font-bold">{amount(result.safeToSpendRial)}</dd></div>
-          <div><dt>بودجهٔ روزانه</dt><dd className="font-bold">{amount(result.safeDailyRial)}</dd></div>
+          <div><dt>بودجهٔ کل</dt><dd className="font-bold">{budget(result.safeToSpendRial)}</dd></div>
+          <div><dt>بودجهٔ روزانه</dt><dd className="font-bold">{budget(result.safeDailyRial)}</dd></div>
           <div><dt>ماندهٔ آغازین</dt><dd>{amount(result.startingBalanceRial)}</dd></div>
           <div><dt>تعهدات</dt><dd>{amount(result.scheduledOutRial)}</dd></div>
           <div><dt>ذخیرهٔ اضطراری</dt><dd>{amount(result.reserveRial)}</dd></div>
@@ -86,17 +87,33 @@ function ForecastChart({ result }: { result: ForecastResult }) {
   const [dailySpend, setDailySpend] = useState("");
   const spendingRial = Number(asciiDigits(dailySpend));
   const preview = Number.isSafeInteger(spendingRial) && spendingRial > 0 && spendingRial <= 1_000_000_000_000;
-  const points = result.days.map((item, index) => ({
-    ...item,
-    scenario: preview && item.projectedBalanceRial !== null
-      ? item.projectedBalanceRial - spendingRial * Math.min(index + 1, result.spendingDayCount) : null,
-  }));
+  const baseline = result.historicalDailySpending;
+  const points = result.days.map((item, index) => {
+    const elapsed = Math.min(index + 1, result.spendingDayCount);
+    const project = (daily: number | undefined) => {
+      if (daily === undefined || item.projectedBalanceRial === null) return null;
+      const additional = elapsed * daily - Math.min(elapsed * daily, result.spendingTodayRial, daily);
+      const balance = item.projectedBalanceRial - additional;
+      return Number.isSafeInteger(balance) ? balance : null;
+    };
+    return {
+      ...item,
+      scenario: project(preview ? spendingRial : undefined),
+      low: project(baseline?.lowRial),
+      base: project(baseline?.baseRial),
+      high: project(baseline?.highRial),
+    };
+  });
   return <>
     {result.startingBalanceRial !== null && (
       <>
         <label className="block text-sm">برآورد با تغییر موقت خرج روزانه (ریال)
           <input className={`ms-2 w-32 ${fieldClass}`} inputMode="numeric" value={dailySpend} onChange={(event) => setDailySpend(event.target.value)} />
         </label>
+        {baseline && <p className="text-sm text-muted-foreground">
+          مخارج روزانه در {baseline.sampleDays.toLocaleString("fa-IR")} روز تطبیق‌یافته:
+          {" "}{amount(baseline.lowRial)} کم، {amount(baseline.baseRial)} پایه، {amount(baseline.highRial)} زیاد
+        </p>}
         <div className="h-52 min-w-0" aria-hidden="true" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={points}>
@@ -106,6 +123,11 @@ function ForecastChart({ result }: { result: ForecastResult }) {
               <Tooltip formatter={(value) => amount(typeof value === "number" ? value : null)} />
               <ReferenceLine y={result.reserveRial} stroke="var(--color-muted-foreground)" />
               <Line dataKey="projectedBalanceRial" name="ماندهٔ پیش‌بینی‌شده" stroke="var(--color-primary)" strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+              {baseline && <>
+                <Line dataKey="low" name="خرج کم" stroke="var(--color-muted-foreground)" strokeDasharray="3 5" dot={false} isAnimationActive={false} />
+                <Line dataKey="base" name="خرج پایه" stroke="var(--color-foreground)" strokeDasharray="3 5" dot={false} isAnimationActive={false} />
+                <Line dataKey="high" name="خرج زیاد" stroke="var(--color-expense)" strokeDasharray="3 5" dot={false} isAnimationActive={false} />
+              </>}
               {preview && <Line dataKey="scenario" name="با خرج روزانه" stroke="var(--color-expense)" dot={false} isAnimationActive={false} />}
             </LineChart>
           </ResponsiveContainer>
@@ -116,10 +138,15 @@ function ForecastChart({ result }: { result: ForecastResult }) {
       <summary>جدول روزانهٔ پیش‌بینی</summary>
       <div className="overflow-x-auto">
         <table className="w-full text-start">
-          <thead><tr><th>روز</th><th>دریافتی</th><th>پرداختی</th><th>مانده</th>{preview && <th>با خرج روزانه</th>}</tr></thead>
+          <thead><tr>
+            <th>روز</th><th>دریافتی</th><th>پرداختی</th><th>مانده</th>
+            {baseline && <><th>خرج کم</th><th>خرج پایه</th><th>خرج زیاد</th></>}
+            {preview && <th>با خرج روزانه</th>}
+          </tr></thead>
           <tbody>{points.map((item) => <tr key={item.day}>
             <th scope="row"><bdi>{item.day}</bdi></th>
             <td>{amount(item.scheduledInRial)}</td><td>{amount(item.scheduledOutRial)}</td><td>{amount(item.projectedBalanceRial)}</td>
+            {baseline && <><td>{amount(item.low)}</td><td>{amount(item.base)}</td><td>{amount(item.high)}</td></>}
             {preview && <td>{amount(item.scenario)}</td>}
           </tr>)}</tbody>
         </table>

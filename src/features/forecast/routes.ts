@@ -8,6 +8,7 @@ import { json, parseJson } from "../../shared/http";
 import { requireActiveAccount, type AccountStorage } from "../accounts/accounts.storage";
 import { projectAccounts } from "../accounts/ledger";
 import type { TransactionStorage } from "../transactions/transaction.storage";
+import { estimateDailySpending } from "./history";
 import { calculateForecast, dayNumber, matchesOccurrence, MAX_FORECAST_DAYS, occursOn, tehranDay } from "./service";
 import type { ForecastStorage } from "./storage";
 
@@ -25,13 +26,22 @@ export function createForecastModule(
       || until < today || dayNumber(until) - dayNumber(today) >= MAX_FORECAST_DAYS)) {
       throw new ApiError(400, "تاریخ پایان پیش‌بینی معتبر نیست");
     }
-    const [preferences, accountList, snapshots, ledger, schedules, occurrences] = await Promise.all([
+    const [preferences, accountList, snapshots, ledger, schedules, occurrences, transferLinks] = await Promise.all([
       storage.getPreferences(), accounts.list(), accounts.listSnapshots(), transactions.listVerified(),
-      storage.listSchedules(), storage.listOccurrences(),
+      storage.listSchedules(), storage.listOccurrences(), transactions.listTransferLinks?.(),
     ]);
     const currentLedger = withLegacyBalances(ledger.filter((tx) => new Date(tx.occurredAt) <= now));
-    const projection = projectAccounts(accountList, snapshots.filter((snapshot) => new Date(snapshot.observedAt) <= now), currentLedger);
-    return calculateForecast({ now, until, preferences, accounts: projection, schedules, occurrences, transactions: currentLedger });
+    const validSnapshots = snapshots.filter((snapshot) => new Date(snapshot.observedAt) <= now);
+    const projection = projectAccounts(accountList, validSnapshots, currentLedger);
+    const linkedTransactionIds = new Set(transferLinks?.flatMap((link) => [link.outTxId, link.inTxId]));
+    const historicalDailySpending = estimateDailySpending({
+      today, accountIds: preferences?.accountIds ?? [], snapshots: validSnapshots,
+      transactions: currentLedger, occurrences, linkedTransactionIds,
+    });
+    return calculateForecast({
+      now, until, preferences, accounts: projection, schedules, occurrences, transactions: currentLedger,
+      historicalDailySpending, linkedTransactionIds,
+    });
   }
 
   async function handle(request: Request, path: string): Promise<Response | null> {

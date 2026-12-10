@@ -2,7 +2,7 @@ import type { AccountProjection } from "../../../shared/contracts/accounts";
 import type { ForecastPreferences, ForecastResult, ScheduledCashflow, ScheduledOccurrence } from "../../../shared/contracts/forecast";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { formatJalaliDay, gregorianToJalali, jalaliMonthLength, jalaliToGregorian, nowJalaliTehran, parseJalaliDay } from "../../../shared/parsing/jalali";
-import { safeNumber } from "../accounts/ledger";
+import { economicFlow, safeNumber } from "../accounts/ledger";
 import { projectCashflow, type ForecastEvent } from "./engine";
 
 const dayMs = 86_400_000;
@@ -73,8 +73,10 @@ export function calculateForecast(input: {
   schedules: ScheduledCashflow[];
   occurrences: ScheduledOccurrence[];
   transactions: Transaction[];
+  historicalDailySpending: ForecastResult["historicalDailySpending"];
+  linkedTransactionIds: Set<string>;
 }) {
-  const { now, preferences, accounts, schedules, occurrences, transactions, until } = input;
+  const { now, preferences, accounts, schedules, occurrences, transactions, until, historicalDailySpending, linkedTransactionIds } = input;
   const today = tehranDay(now);
   const horizon = preferences === null ? { end: null, payday: null } : resolveHorizon(preferences, today, until);
   const spendingDays: string[] = [];
@@ -118,6 +120,14 @@ export function calculateForecast(input: {
   if (startingBalanceRial !== null && stale) warnings.push("ماندهٔ دست‌کم یک حساب قدیمی است.");
   if (startingBalanceRial !== null && result.safeDailyRial === null) warnings.push("برآورد عددی در محدودهٔ مبالغ قابل نمایش نیست.");
   if (accounts.unassignedTransactionCount > 0) warnings.push("بعضی تراکنش‌ها هنوز به حسابی نسبت داده نشده‌اند.");
+  if (horizon.end !== null && historicalDailySpending === null) warnings.push("برای برآورد خرج معمول، روزهای تطبیق‌یافتهٔ کافی در دسترس نیست.");
+  const scheduledIds = new Set(occurrences.flatMap((item) => item.status === "paid" ? [item.transactionId] : []));
+  const spentToday = transactions.reduce((sum, item) => {
+    if (!selectedIds.has(item.accountRef ?? "") || item.dateWasInferred || scheduledIds.has(item.id)
+      || economicFlow(item.kind, linkedTransactionIds.has(item.id)) !== "expense"
+      || tehranDay(new Date(item.occurredAt)) !== today) return sum;
+    return sum + BigInt(item.amountRial);
+  }, 0n);
   return {
     ...result,
     version: 1,
@@ -128,11 +138,14 @@ export function calculateForecast(input: {
     spendingDayCount: spendingDays.length,
     dataQuality,
     coverage: { selectedAccountCount: selectedIds.size, knownAccountCount: known.length, oldestBalanceAt },
+    historicalDailySpending,
+    spendingTodayRial: safeNumber(spentToday) ?? Number.MAX_SAFE_INTEGER,
     warnings,
     assumptions: [
       "برای باقی‌ماندهٔ امروز یک روز خرج لحاظ می‌شود.",
       "تعهد روز حقوق پیش از واریز حقوق در نظر گرفته می‌شود.",
       "پیش‌بینی مانده بر پایهٔ پرداخت‌های برنامه‌ریزی‌شده است.",
+      ...(historicalDailySpending ? ["سناریوها از صدک‌های تجربی مخارج روزهای تطبیق‌یافته به دست آمده‌اند."] : []),
     ],
   } satisfies ForecastResult;
 }
