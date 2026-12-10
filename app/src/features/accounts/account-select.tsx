@@ -18,10 +18,11 @@ export function AccountSelect({ value, onChange, bankAlias }: {
   const accounts = data?.accounts?.filter((item) => item.status === "active" || item.id === value);
   if (!accounts?.length) return null;
   const digits = bankAlias?.accountId ? maskedDigits(bankAlias.accountId) : "";
-  const suggestions = !value && bankAlias?.bankId && /^\d{4,6}$/.test(digits) ? accounts.filter(
-    (item) => item.status === "active" && item.bankId === bankAlias.bankId && item.maskedIdentifier &&
-      maskedDigits(item.maskedIdentifier) === digits,
-  ) : [];
+  const suggestions = !value && bankAlias?.bankId && /^\d{4,24}$/.test(digits) ? accounts.filter((item) => {
+    if (item.status !== "active" || item.bankId !== bankAlias.bankId || !item.maskedIdentifier) return false;
+    const alias = maskedDigits(item.maskedIdentifier);
+    return /^\d{4,6}$/.test(alias) && digits.endsWith(alias);
+  }) : [];
   return <><label className="block text-sm font-medium">
     حساب
     <select className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2" onChange={(event) => onChange(event.target.value || null)} value={value ?? ""}>
