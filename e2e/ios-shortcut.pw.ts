@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("sets up an iPhone, reviews its draft, and revokes the key", async ({ page }) => {
   const amount = Math.floor(Date.now() % 1_000_000) + 10;
   const deviceName = `آیفون آزمایشی ${amount}`;
-  await page.goto("/?view=settings");
+  await page.goto("/?view=settings&section=ios");
   const settings = page.getByRole("region", { name: "اتصال iPhone" });
   await settings.getByRole("textbox", { name: "نام دستگاه" }).fill(deviceName);
   await settings.getByRole("button", { name: "ایجاد کلید دستگاه" }).click();
@@ -36,7 +36,10 @@ test("sets up an iPhone, reviews its draft, and revokes the key", async ({ page 
   const pending = await (await page.request.get("/api/enrichment")).json() as { drafts: { id: string }[] };
   expect(pending.drafts.map((draft) => draft.id)).toContain((await incomplete.json()).id);
   expect(pending.drafts.map((draft) => draft.id)).not.toContain((await complete.json()).id);
-  await page.getByRole("navigation").getByRole("button", { name: "تنظیمات" }).click();
+  const back = page.getByRole("button", { name: "بازگشت", exact: true });
+  if (await back.isVisible()) await back.click();
+  await page.getByRole("button", { name: "تنظیمات", exact: true }).click();
+  await page.getByRole("button", { name: /اتصال iPhone/u }).click();
   const device = settings.getByRole("listitem").filter({ hasText: deviceName });
   await device.getByRole("button", { name: "لغو دسترسی" }).click();
   await expect(device.getByText("لغوشده")).toBeVisible();

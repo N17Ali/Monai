@@ -4,10 +4,12 @@ import { categoryTypeFor, type CategorySuggestion } from "@shared/contracts/cate
 import type { TransactionKind } from "@shared/contracts/transaction";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { api } from "@/shared/api/client";
 import { categoriesQuery, categoryPreferencesQuery } from "./api";
 
-export function CategoryPicker({ kind, note, value, onChange }: {
+export function CategoryPicker({ kind, note, value, onChange, compact = false }: {
+  compact?: boolean;
   kind: TransactionKind;
   note: string;
   value: string | null | undefined;
@@ -63,27 +65,31 @@ export function CategoryPicker({ kind, note, value, onChange }: {
   const suggested = hintItem ? byId.get(hintItem.categoryId) : undefined;
 
   return <fieldset className="space-y-2">
-    <legend className="mb-2 text-sm font-medium">دسته‌بندی</legend>
-    {selectable.length > 5 && <Input aria-label="جست‌وجوی دسته" placeholder="جست‌وجوی دسته" value={search} onChange={(event) => setSearch(event.target.value)} />}
-    <select aria-label="دسته تراکنش" className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm" value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
-      <option value="">دسته‌بندی‌نشده</option>
-      {value && !options.some((item) => item.id === value) && <option value={value} disabled>{chosen?.name ?? "دستهٔ ثبت‌شدهٔ قبلی"}</option>}
-      {favoriteOptions.length > 0 && <optgroup label="محبوب">{favoriteOptions.map(renderOption)}</optgroup>}
-      {recentOptions.length > 0 && <optgroup label="اخیر">{recentOptions.map(renderOption)}</optgroup>}
-      {remainingOptions.map(renderOption)}
-    </select>
-    {chosen && !chosen.archived && chosen.type === type && preferences.isSuccess && <Button
-      aria-label="دستهٔ محبوب"
-      aria-pressed={favorites.has(chosen.id)}
-      disabled={toggleFavorite.isPending}
-      onClick={() => toggleFavorite.mutate({ id: chosen.id, favorite: !favorites.has(chosen.id) })}
-      type="button"
-      variant="ghost"
-    >{favorites.has(chosen.id) ? "حذف از دسته‌های محبوب" : "افزودن به دسته‌های محبوب"}</Button>}
-    {toggleFavorite.isError && <p className="text-sm text-expense" role="alert">ذخیرهٔ دستهٔ محبوب انجام نشد.</p>}
-    {eligibleHint?.conflict && <p className="text-sm text-muted-foreground" role="status">چند قاعدهٔ متفاوت برای این توضیح وجود دارد.</p>}
-    {suggested && hintItem && <Button onClick={() => onChange(suggested.id)} type="button" variant="outline">
-      {suggested.name} · {hintItem.reason === "rule" ? "بر اساس قاعدهٔ شما" : "بر اساس انتخاب‌های قبلی شما"}
+    <legend className="mb-2 text-sm font-medium">{compact ? "دسته" : "دسته‌بندی"}</legend>
+    {!compact && selectable.length > 5 && <Input aria-label="جست‌وجوی دسته" placeholder="جست‌وجوی دسته" value={search} onChange={(event) => setSearch(event.target.value)} />}
+    <div className={compact ? "flex items-center gap-1.5" : "space-y-2"}>
+      <select aria-label="دسته تراکنش" className={cn("min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm", compact && "min-w-0 flex-1")} value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
+        <option value="">دسته‌بندی‌نشده</option>
+        {value && !options.some((item) => item.id === value) && <option value={value} disabled>{chosen?.name ?? "دسته ثبت‌شده قبلی"}</option>}
+        {favoriteOptions.length > 0 && <optgroup label="محبوب">{favoriteOptions.map(renderOption)}</optgroup>}
+        {recentOptions.length > 0 && <optgroup label="اخیر">{recentOptions.map(renderOption)}</optgroup>}
+        {remainingOptions.map(renderOption)}
+      </select>
+      {chosen && !chosen.archived && chosen.type === type && preferences.isSuccess && <Button
+        aria-label="دسته محبوب"
+        className={compact ? "size-9 text-lg text-primary" : undefined}
+        size={compact ? "icon" : "default"}
+        aria-pressed={favorites.has(chosen.id)}
+        disabled={toggleFavorite.isPending}
+        onClick={() => toggleFavorite.mutate({ id: chosen.id, favorite: !favorites.has(chosen.id) })}
+        type="button"
+        variant="ghost"
+      >{compact ? <span aria-hidden="true">{favorites.has(chosen.id) ? "★" : "☆"}</span> : favorites.has(chosen.id) ? "حذف از دسته‌های محبوب" : "افزودن به دسته‌های محبوب"}</Button>}
+    </div>
+    {toggleFavorite.isError && <p className="text-sm text-expense" role="alert">ذخیره دسته محبوب انجام نشد.</p>}
+    {eligibleHint?.conflict && <p className="text-sm text-muted-foreground" role="status">چند قاعده متفاوت برای این توضیح وجود دارد.</p>}
+    {suggested && hintItem && <Button className={compact ? "h-auto max-w-full whitespace-normal" : undefined} onClick={() => onChange(suggested.id)} type="button" variant="outline">
+      {suggested.name} · {hintItem.reason === "rule" ? "بر اساس قاعده شما" : "بر اساس انتخاب‌های قبلی شما"}
     </Button>}
   </fieldset>;
 }

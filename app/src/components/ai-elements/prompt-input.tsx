@@ -4,13 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 export function PromptInput({ className, ...props }: FormHTMLAttributes<HTMLFormElement>) {
-  return <form className={cn("flex items-end gap-2 rounded-xl border border-border bg-surface p-2", className)} {...props} />;
+  return <form className={cn("flex items-end gap-2 rounded-2xl border border-border bg-surface px-1.5 py-0.5", className)} {...props} />;
 }
 
 export function PromptInputTextarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <Textarea className={cn("min-h-12 flex-1 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0", className)} {...props} />;
+  return <Textarea className={cn("min-h-12 flex-1 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent", className)} {...props} />;
 }
 
-export function PromptInputSubmit({ disabled, children = "بپرس" }: { disabled?: boolean; children?: React.ReactNode }) {
-  return <Button className="min-w-28" disabled={disabled} type="submit">{children}</Button>;
+export function PromptInputSubmit({ disabled, children = "ارسال" }: { disabled?: boolean; children?: React.ReactNode }) {
+  return <Button className="w-[68px] rounded-[15px] px-1 text-[13px] font-bold" disabled={disabled} type="submit">{children}</Button>;
 }

@@ -16,7 +16,7 @@ test.describe("conversation message limit", () => {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
     await page.goto("/?view=chat");
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await expect(textarea).toBeDisabled();
     await expect(page.getByText(/به سقف ۵۰ پیام رسیده است/)).toBeVisible();
     await page.getByRole("status").getByRole("button", { name: "گفت‌وگوی جدید" }).click();

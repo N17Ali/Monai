@@ -121,16 +121,16 @@ export function calculateForecast(input: {
     ? "unavailable"
     : stale || accounts.unassignedTransactionCount > 0 || input.hasRecentDiscrepancy ? "provisional" : "known";
   const warnings: string[] = [];
-  if (!preferences) warnings.push("برای شروع، حساب‌ها و افق پیش‌بینی را تنظیم کن.");
+  if (!preferences) warnings.push("برای شروع، حساب‌های مبنا و پایان بازه پیش‌بینی را مشخص کن.");
   if (preferences && !horizon.end) warnings.push(preferences.payday.type === "custom"
-    ? "تاریخ پایان را در افق ۹۰روزه تنظیم کن."
-    : "تاریخ حقوق در بازهٔ پیش‌بینی مشخص نیست.");
-  if (preferences && startingBalanceRial === null) warnings.push("ماندهٔ معتبر بعضی حساب‌های انتخاب‌شده در دسترس نیست.");
-  if (startingBalanceRial !== null && stale) warnings.push("ماندهٔ دست‌کم یک حساب قدیمی است.");
+    ? "برای تاریخ پایان، یکی از ۹۰ روز پیش رو را انتخاب کن."
+    : "تاریخ حقوق در بازه پیش‌بینی مشخص نیست.");
+  if (preferences && startingBalanceRial === null) warnings.push("مانده معتبر بعضی حساب‌های انتخاب‌شده در دسترس نیست.");
+  if (startingBalanceRial !== null && stale) warnings.push("مانده دست‌کم یک حساب قدیمی است.");
   if (input.hasRecentDiscrepancy) warnings.push("در تطبیق اخیر دست‌کم یک حساب مغایرت حل‌نشده وجود دارد.");
-  if (startingBalanceRial !== null && result.safeDailyRial === null) warnings.push("برآورد عددی در محدودهٔ مبالغ قابل نمایش نیست.");
+  if (startingBalanceRial !== null && result.safeDailyRial === null) warnings.push("برآورد عددی در محدوده مبالغ قابل نمایش نیست.");
   if (accounts.unassignedTransactionCount > 0) warnings.push("بعضی تراکنش‌ها هنوز به حسابی نسبت داده نشده‌اند.");
-  if (horizon.end !== null && historicalDailySpending === null) warnings.push("برای برآورد خرج معمول، روزهای تطبیق‌یافتهٔ کافی در دسترس نیست.");
+  if (horizon.end !== null && historicalDailySpending === null) warnings.push("برای برآورد خرج معمول، روزهای تطبیق‌یافته کافی در دسترس نیست.");
   const scheduledIds = new Set(occurrences.flatMap((item) => item.status === "paid" ? [item.transactionId] : []));
   const spentToday = transactions.reduce((sum, item) => {
     if (!selectedIds.has(item.accountRef ?? "") || item.dateWasInferred || scheduledIds.has(item.id)
@@ -153,9 +153,9 @@ export function calculateForecast(input: {
     spendingTodayRial: safeNumber(spentToday) ?? Number.MAX_SAFE_INTEGER,
     warnings,
     assumptions: [
-      "برای باقی‌ماندهٔ امروز یک روز خرج لحاظ می‌شود.",
+      "برای باقی‌مانده امروز یک روز خرج لحاظ می‌شود.",
       "تعهد روز حقوق پیش از واریز حقوق در نظر گرفته می‌شود.",
-      "پیش‌بینی مانده بر پایهٔ پرداخت‌های برنامه‌ریزی‌شده است.",
+      "پیش‌بینی مانده بر پایه پرداخت‌های برنامه‌ریزی‌شده است.",
       ...(historicalDailySpending ? ["سناریوها از صدک‌های تجربی مخارج روزهای تطبیق‌یافته به دست آمده‌اند."] : []),
     ],
   } satisfies ForecastResult;

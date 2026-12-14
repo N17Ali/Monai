@@ -1,3 +1,4 @@
+import { WaitingIndicator } from "@/components/ui/waiting-indicator";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiPrivacySchema } from "@shared/contracts/privacy";
 import { api } from "@/shared/api/client";
@@ -17,14 +18,20 @@ export function AiPrivacySettings() {
     onSuccess: (saved) => cache.setQueryData(queryKey, saved),
   });
 
-  return <section className="mt-4 rounded-xl border border-border bg-surface p-5" aria-labelledby="ai-privacy-title">
-    <h2 className="font-semibold" id="ai-privacy-title">حریم خصوصی گفت‌وگو</h2>
-    <p className="mt-1 text-sm text-muted-foreground" id="ai-privacy-disclosure">مانای برای پاسخ‌گویی، متن گفت‌وگو و اطلاعات مالی موردنیاز پاسخ را به Google AI می‌فرستد. با غیرفعال کردن این گزینه، درخواست‌های بعدی به Google AI ارسال نمی‌شوند.</p>
-    {preference.isPending && <p className="mt-3 text-sm text-muted-foreground" role="status">در حال بارگیری تنظیمات…</p>}
+  return <section className="space-y-3" aria-labelledby="ai-privacy-title">
+    <div className="flow-card p-[15px]">
+      <h2 className="flow-card-title" id="ai-privacy-title">حریم خصوصی گفت‌وگو</h2>
+      <p className="flow-hint mt-2" id="ai-privacy-disclosure">برای پاسخ‌گویی، متن گفت‌وگو و اطلاعات مالی موردنیاز به Google AI فرستاده می‌شود. با خاموش‌کردن این گزینه، درخواست‌های بعدی ارسال نمی‌شوند.</p>
+    </div>
+    {preference.isPending && <WaitingIndicator label="در حال بارگیری تنظیمات" />}
     {preference.isError && <Button className="mt-3" variant="secondary" onClick={() => void preference.refetch()}>تلاش دوباره</Button>}
-    {preference.data && <label className="mt-4 flex min-h-11 items-center gap-2 text-sm font-medium">
-      <input type="checkbox" className="size-4 accent-primary" aria-describedby="ai-privacy-disclosure" checked={preference.data.enabled} disabled={save.isPending} onChange={(event) => save.mutate(event.currentTarget.checked)} />
+    {preference.data && <label className="flow-card flex min-h-14 cursor-pointer items-center justify-between gap-2 font-semibold">
       فعال‌سازی پاسخ‌های هوش مصنوعی
+      <span className="relative shrink-0" dir="ltr">
+        <input type="checkbox" className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0" aria-describedby="ai-privacy-disclosure" checked={preference.data.enabled} disabled={save.isPending} onChange={(event) => save.mutate(event.currentTarget.checked)} />
+        <span aria-hidden="true" className="block h-7 w-12 rounded-full border border-border bg-surface-muted peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60" />
+        <span aria-hidden="true" className="pointer-events-none absolute end-1 top-1 size-5 rounded-full bg-muted-foreground transition-transform peer-checked:-translate-x-5 peer-checked:bg-primary-foreground" />
+      </span>
     </label>}
     {save.isError && <p className="mt-2 text-sm text-expense" role="alert">تنظیمات ذخیره نشد.</p>}
   </section>;

@@ -29,7 +29,7 @@ test.describe("import and review flows", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "duplicate" }) }),
     );
     await page.goto("/");
-    await page.locator("header").getByRole("button", { name: "ثبت تراکنش" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "ثبت تراکنش", exact: true }).click();
     await page.getByRole("button", { name: "خواندن پیام بانکی" }).click();
     const textarea = page.getByPlaceholder("پیام بانکی را اینجا جای‌گذاری کنید");
     await textarea.fill("بلو 418,000 ریال از حساب شما پرید.");
@@ -44,7 +44,7 @@ test.describe("import and review flows", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "sensitive_blocked" }) }),
     );
     await page.goto("/");
-    await page.locator("header").getByRole("button", { name: "ثبت تراکنش" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "ثبت تراکنش", exact: true }).click();
     await page.getByRole("button", { name: "خواندن پیام بانکی" }).click();
     await page.getByPlaceholder("پیام بانکی را اینجا جای‌گذاری کنید").fill("رمز دوم شما: 123456");
     await page.getByRole("button", { name: "ذخیره پیش‌نویس" }).click();
@@ -74,7 +74,6 @@ test.describe("import and review flows", () => {
   });
 
   test("empty transactions state offers import and manual actions", async ({ page }) => {
-    // Desktop dialogs expose an explicit close button; the mobile drawers close by swipe instead.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.route(transactionsUrl, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ transactions: [] }) }),
@@ -84,8 +83,8 @@ test.describe("import and review flows", () => {
 
     await page.getByRole("button", { name: "ورود پیام بانکی" }).click();
     const clipboardDialog = page.getByRole("dialog").filter({ hasText: "ورود پیام بانکی" });
-    await expect(clipboardDialog.getByText("پیام به‌صورت پیش‌نویس ذخیره می‌شود و قبل از گزارش‌ها باید تأیید شود.")).toBeVisible();
-    await clipboardDialog.getByRole("button", { name: "بستن" }).click();
+    await expect(clipboardDialog.getByText("پیام به پیش‌نویس تبدیل می‌شود. بعد از تأیید، تراکنش در گزارش‌ها نمایش داده می‌شود.")).toBeVisible();
+    await clipboardDialog.getByRole("button", { name: "بازگشت" }).click();
 
     await page.getByRole("button", { name: "ثبت دستی" }).click();
     await expect(page.getByRole("dialog").getByRole("textbox", { name: "مبلغ به تومان" })).toBeVisible();

@@ -36,7 +36,7 @@ export function AccountSelect({ value, onChange, bankAlias, draftId }: {
     حساب
     <select className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2" onChange={(event) => onChange(event.target.value || null)} value={value ?? ""}>
       <option value="">نیازمند تعیین حساب</option>
-      {accounts.map((account) => <option disabled={account.status === "archived"} key={account.id} value={account.id}>{account.name}</option>)}
+      {accounts.map((account) => <option disabled={account.status === "archived"} key={account.id} value={account.id}>{account.name}{account.maskedIdentifier && ` · ${account.maskedIdentifier}`}</option>)}
     </select>
   </label>{suggested && <Button className="mt-2" onClick={() => onChange(suggested.id)} size="sm" type="button" variant="outline">
     پیشنهاد حساب · {suggested.name}

@@ -27,13 +27,13 @@ const emptyHistory = (status = 200) => ({
 
 test.describe("polish and accessibility", () => {
   test("switches the theme and persists the choice", async ({ page }) => {
-    await page.goto("/?view=settings");
-    const toggle = page.getByRole("button", { name: "تغییر تم" });
+    await page.goto("/?view=settings&section=appearance");
+    const toggle = page.getByRole("button", { name: "تم تیره" });
     await toggle.click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await page.reload();
     await expect(page.locator("html")).toHaveClass(/dark/);
-    await page.getByRole("button", { name: "تغییر تم" }).click();
+    await page.getByRole("button", { name: "تم روشن" }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
   });
 
@@ -45,9 +45,9 @@ test.describe("polish and accessibility", () => {
       await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
     });
     await page.goto("/?view=chat");
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await textarea.fill("سلام");
-    await page.getByRole("button", { name: "بپرس" }).click();
+    await page.getByRole("button", { name: "ارسال" }).click();
     const dots = page.locator(".dot-elastic");
     await dots.waitFor({ state: "attached" });
     expect(await dots.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
@@ -76,9 +76,9 @@ test.describe("polish and accessibility", () => {
       await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
     });
     await page.goto("/?view=chat");
-    const submit = page.getByRole("button", { name: "بپرس" });
+    const submit = page.getByRole("button", { name: "ارسال" });
     const before = (await submit.boundingBox())!.width;
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await textarea.fill("سلام");
     await submit.click();
     await expect(page.getByRole("button", { name: "در حال پاسخ" })).toBeVisible();

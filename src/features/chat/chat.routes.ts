@@ -101,7 +101,7 @@ export function createChatRoutes(options: {
       const transactions = verified.map((item) => ({ ...item, userNote: minimizeFinancialNote(item.userNote), internalTransfer: linked.has(item.id) }));
       const result = streamText({
         model: config.createChatModel(config.aiApiKey),
-        system: buildSystemPrompt(undefined, Boolean(categories)) + (config.chatGenui ? `\nPresentation. For an explicit chart, trend, comparison, metric, or largest-transactions table request, call ${FINANCIAL_WIDGET_TOOL} as the source for that presentation. It calculates the data and renders the widget. Add a brief Persian explanation based on its summary and relay any fallback message. On simple questions use the regular tools and answer in text.` : ""),
+        system: buildSystemPrompt(undefined, Boolean(categories), config.chatGenui),
         messages: await convertToModelMessages([...modelHistory, current]),
         tools: {
           ...forecastTools(options.getForecast),

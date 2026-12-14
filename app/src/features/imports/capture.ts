@@ -4,28 +4,29 @@ import { toast } from "sonner";
 import { importResponseSchema } from "@shared/contracts/api";
 import type { ManualTransactionInput } from "@shared/contracts/transaction";
 import { categoryPreferencesQuery } from "@/features/categories/api";
-import { enrichmentKeys } from "@/features/enrichment/api";
+import { enrichmentKeys, enrichmentQuery } from "@/features/enrichment/api";
 import { transactionKeys } from "@/features/transactions/api";
 import { accountsQuery } from "@/features/accounts/api";
 import { api } from "@/shared/api/client";
 
-export type CaptureStep = "choose" | "clipboard" | "manual";
+export type CaptureStep = "choose" | "clipboard" | "manual" | "transfer";
 
 // The capture flow's step machine. The shell owns one instance; the drawer and
 // dialog containers render whichever step it reports, and the forms submit
 // through the hooks below.
-export function useCaptureFlow(onReview: () => void) {
+export function useCaptureFlow(onReview: (id?: string) => void) {
   const [step, setStep] = useState<CaptureStep | null>(null);
+  const [returnToChoices, setReturnToChoices] = useState(false);
   return {
     step,
     setStep,
-    open: () => setStep("choose"),
+    returnToChoices,
+    open: () => { setReturnToChoices(true); setStep("choose"); },
     close: () => setStep(null),
-    choose: (choice: "clipboard" | "manual") => setStep(choice),
-    back: () => setStep("choose"),
-    review: () => {
+    choose: (choice: "clipboard" | "manual") => { setReturnToChoices(false); setStep(choice); },
+    review: (id?: string) => {
       setStep(null);
-      onReview();
+      onReview(id);
     },
   };
 }
@@ -35,7 +36,7 @@ export function useCaptureFlow(onReview: () => void) {
 // post-import handoff, so both containers show the same next step.
 export function useClipboardImport() {
   const queryClient = useQueryClient();
-  const [created, setCreated] = useState(false);
+  const [created, setCreated] = useState<{ id?: string } | null>(null);
   const mutation = useMutation({
     mutationFn: (values: { text: string }) => api<unknown>("/api/imports/clipboard", { method: "POST", body: JSON.stringify(values) }).then(importResponseSchema.parse),
     onSuccess: async (result) => {
@@ -43,13 +44,13 @@ export function useClipboardImport() {
       if (result.status === "sensitive_blocked") return toast.error("پیام‌های حاوی رمز ذخیره نمی‌شوند");
       if (result.status === "draft_created") {
         await queryClient.invalidateQueries({ queryKey: enrichmentKeys.all });
-        toast.success("تراکنش برای تکمیل اطلاعات آماده شد");
-        setCreated(true);
+        setCreated({ id: result.id });
       }
     },
     onError: () => toast.error("ثبت تراکنش انجام نشد"),
   });
-  return { mutation, created, reset: () => setCreated(false) };
+  const drafts = queryClient.getQueryData(enrichmentQuery.queryKey)?.drafts;
+  return { mutation, created, draft: drafts?.find((item) => item.id === created?.id) };
 }
 
 // Manual entry is trusted input, so it lands as a verified transaction and only

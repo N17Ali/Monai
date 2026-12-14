@@ -8,28 +8,32 @@ type VisiblePart = { key: number } & (
 );
 
 export function visibleAssistantParts(message: UIMessage, streaming = false) {
-  let count = 0;
-  return message.parts.flatMap<VisiblePart>((part, index) => {
+  let widgetCount = 0;
+  const parts = message.parts.flatMap<VisiblePart>((part, index) => {
     if (part.type === "text" && part.text) return [{ kind: "text" as const, key: index, text: part.text }];
-    if (part.type !== FINANCIAL_WIDGET_PART || count >= MAX_CHAT_WIDGETS) return [];
+    if (part.type !== FINANCIAL_WIDGET_PART) return [];
     const widgetPart = part as typeof part & { state?: unknown; output?: unknown };
     if (widgetPart.state === "output-available") {
       const output = widgetToolOutputSchema.safeParse(widgetPart.output);
-      count += 1;
-      if (!output.success) return [{ kind: "fallback" as const, key: index, text: "دادهٔ معتبر برای نمایش آماده نشد." }];
-      if (output.data.widget) return [{ kind: "widget" as const, key: index, widget: output.data.widget }];
+      if (!output.success) return [{ kind: "fallback" as const, key: index, text: "داده معتبر برای نمایش آماده نشد." }];
+      if (output.data.widget) {
+        if (widgetCount >= MAX_CHAT_WIDGETS) return [];
+        widgetCount += 1;
+        return [{ kind: "widget" as const, key: index, widget: output.data.widget }];
+      }
       return [{ kind: "fallback" as const, key: index, text: output.data.summary.message ?? "داده‌ای برای نمایش در دسترس نیست." }];
     }
     if (widgetPart.state === "output-error" || widgetPart.state === "output-denied") {
-      count += 1;
       return [{ kind: "fallback" as const, key: index, text: "نمایش داده‌ها ممکن نبود." }];
     }
     if (streaming && (widgetPart.state === "input-streaming" || widgetPart.state === "input-available")) {
-      count += 1;
       return [{ kind: "pending" as const, key: index, text: "در حال آماده‌سازی نمایش داده‌ها…" }];
     }
     return [];
   });
+  const fallback = !streaming && widgetCount === 0 ? parts.filter((part) => part.kind === "fallback").at(-1) : undefined;
+  const pending = streaming && widgetCount === 0 ? parts.find((part) => part.kind === "pending") : undefined;
+  return parts.filter((part) => part.kind === "text" || part.kind === "widget" || part === fallback || part === pending);
 }
 
 export function ChatMessageParts({ parts, onRefresh }: { parts: ReturnType<typeof visibleAssistantParts>; onRefresh?: () => void }) {

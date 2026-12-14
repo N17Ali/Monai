@@ -1,4 +1,4 @@
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { FlowDrawer } from "@/components/ui/flow-screen";
 import { rialToToman } from "@shared/money";
 import type { Transaction } from "@shared/contracts/transaction";
 import { TransactionForm, transactionFormDate } from "./transaction-form";
@@ -18,25 +18,19 @@ function editDefaults(transaction: Transaction) {
   } as const;
 }
 
-export function EditTransactionDialog({ transaction, open, onOpenChange }: { transaction: Transaction | null; open: boolean; onOpenChange: (value: boolean) => void }) {
+export function EditTransactionDialog({ transaction, open, onOpenChange, onDelete }: { transaction: Transaction | null; open: boolean; onOpenChange: (value: boolean) => void; onDelete: (transaction: Transaction) => void }) {
   const mutation = useUpdateTransaction();
-  return <Drawer open={open && transaction != null} onOpenChange={onOpenChange} showSwipeHandle>
-    <DrawerContent className="[--drawer-content-height:calc(100dvh-1rem)] [--drawer-content-max-height:calc(100dvh-1rem)] overflow-hidden">
-      <DrawerHeader className="text-start">
-        <DrawerTitle>ویرایش تراکنش</DrawerTitle>
-        <DrawerDescription>اطلاعات تراکنش را اصلاح کن.</DrawerDescription>
-      </DrawerHeader>
-      <div className="min-h-0 flex-1 p-4">
-        {transaction && <TransactionForm
-          key={transaction.id}
-          defaultValues={editDefaults(transaction)}
-          resetKey={transaction.id}
-          pending={mutation.isPending}
-          submitLabel="ذخیره تغییرات"
-          onSubmit={(values) => mutation.mutate({ id: transaction.id, ...values }, { onSuccess: () => onOpenChange(false) })}
-          onCategoryOnlySubmit={(categoryId) => mutation.mutate({ id: transaction.id, categoryId }, { onSuccess: () => onOpenChange(false) })}
-        />}
-      </div>
-    </DrawerContent>
-  </Drawer>;
+  return <FlowDrawer open={open && transaction != null} onBack={() => onOpenChange(false)} title="ویرایش تراکنش" subtitle={transaction?.userNote ?? undefined}>
+    {open && transaction && <TransactionForm
+      key={transaction.id}
+      defaultValues={editDefaults(transaction)}
+      resetKey={transaction.id}
+      pending={mutation.isPending}
+      submitLabel="ذخیره تغییرات"
+      onCancel={() => onOpenChange(false)}
+      onDelete={() => onDelete(transaction)}
+      onSubmit={(values) => mutation.mutate({ id: transaction.id, ...values }, { onSuccess: () => onOpenChange(false) })}
+      onCategoryOnlySubmit={(categoryId) => mutation.mutate({ id: transaction.id, categoryId }, { onSuccess: () => onOpenChange(false) })}
+    />}
+  </FlowDrawer>;
 }

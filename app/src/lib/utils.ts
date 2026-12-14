@@ -19,6 +19,19 @@ export function formatJalali(date: string) {
   }).format(new Date(date));
 }
 
+const shortJalaliDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  day: "numeric", month: "long", timeZone: "Asia/Tehran",
+});
+const tehranTime = new Intl.DateTimeFormat("fa-IR", {
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Tehran",
+});
+
+export function formatJalaliShort(iso: string, includeTime = false) {
+  const date = new Date(iso);
+  const day = shortJalaliDate.format(date);
+  return includeTime ? `${day} · ${tehranTime.format(date)}` : day;
+}
+
 export function toPersianDigits(value: string) {
   return value.replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 }

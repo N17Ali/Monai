@@ -49,10 +49,15 @@ describe("bounded financial widgets", () => {
 
   it("shows a widget-only message, pending status and safe fallback", () => {
     const pending = { type: FINANCIAL_WIDGET_PART, state: "input-streaming" };
+    const failure = { type: FINANCIAL_WIDGET_PART, state: "output-error" };
     expect(visibleAssistantParts(assistant(pending))).toEqual([]);
-    const parts = visibleAssistantParts(assistant(pending, outputPart({ ...metric, version: 0 }), outputPart(metric)), true);
+    expect(visibleAssistantParts(assistant(failure, pending), true).map((part) => part.kind)).toEqual(["pending"]);
+    expect(visibleAssistantParts(assistant(failure, failure)).map((part) => part.kind)).toEqual(["fallback"]);
+    const recovered = assistant(failure, pending, outputPart({ ...metric, version: 0 }), outputPart(metric));
+    expect(visibleAssistantParts(recovered).map((part) => part.kind)).toEqual(["widget"]);
+    const parts = visibleAssistantParts(recovered, true);
     render(<ChatMessageParts parts={parts} />);
-    expect(screen.getAllByRole("status")).toHaveLength(2);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByTestId("financial-widget")).toHaveAttribute("dir", "rtl");
   });
 });

@@ -113,8 +113,13 @@ describe("transactions view", () => {
   it("shows the complete transaction date and time without truncating it", async () => {
     state.pages = [{ transactions: [transaction({ id: "full-date", occurredAt: "2026-09-03T22:22:00.000Z" })], nextCursor: null }];
     renderView();
-    const dateTime = await screen.findByText((text) => text.includes("شهریور") && text.includes("هزینه"));
-    expect(dateTime).not.toHaveClass("truncate");
+    const tooltip = await screen.findByTitle(/شهریور.*۱:۵۲/);
+    const details = tooltip.nextElementSibling;
+    expect(details).toHaveTextContent(/شهریور.*۱:۵۲.*هزینه/);
+    const disclosure = screen.getByRole("button", { name: /جزئیات تراکنش/ });
+    fireEvent.click(disclosure);
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(details).not.toHaveClass("sr-only");
   });
 
   it("omits the source label from cards regardless of bank detection", async () => {

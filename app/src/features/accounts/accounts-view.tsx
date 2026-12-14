@@ -1,12 +1,15 @@
+import { WaitingIndicator } from "@/components/ui/waiting-indicator";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import type { AccountBalance, ReviewedReconciliationCase, ReconciliationReview } from "@shared/contracts/accounts";
-import { formatJalaliDateTime } from "@shared/parsing/jalali";
+import { bankLabels } from "@shared/parsing/banks";
+import { DatePicker } from "@jalali-js/react";
+import { formatJalaliDateTime, jalaliToIso } from "@shared/parsing/jalali";
+import { FlowActions, FlowButton } from "@/components/ui/flow-screen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatToman } from "@/lib/utils";
+import { formatJalaliShort, formatToman } from "@/lib/utils";
 import { api } from "@/shared/api/client";
-import { transactionKeys } from "@/features/transactions/api";
 import { accountsQuery } from "./api";
 import { TransferManagement } from "./transfer-management";
 import { AccountMapping, AccountMergeForm } from "./account-mapping";
@@ -14,52 +17,25 @@ import { AccountMapping, AccountMergeForm } from "./account-mapping";
 const typeLabels = { bank: "بانکی", cash: "وجه نقد", other: "سایر" };
 const confidenceLabels = { known: "قابل محاسبه", uncertain: "نیازمند بررسی", unknown: "نامشخص" };
 const money = (value: number | null) => value === null ? "نامشخص" : formatToman(value);
-const controlClass = "w-full rounded-lg border border-border bg-surface px-3 py-2";
+const controlClass = "h-12 w-full min-w-0 rounded-md border border-input bg-surface px-3";
 
-function TransferForm({ accounts }: { accounts: AccountBalance[] }) {
-  const cache = useQueryClient();
-  const active = accounts.filter((account) => account.status === "active");
-  const mutation = useMutation({
-    mutationFn: (body: object) => api("/api/transfers", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => Promise.all([
-      cache.invalidateQueries({ queryKey: accountsQuery.queryKey }),
-      cache.invalidateQueries({ queryKey: transactionKeys.all }),
-    ]),
-  });
-  if (active.length < 2) return null;
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    mutation.mutate({
-      fromAccountRef: form.get("from"), toAccountRef: form.get("to"),
-      occurredAt: new Date(String(form.get("occurredAt"))).toISOString(),
-      amountRial: Number(form.get("amount")), feeRial: Number(form.get("fee")), note: form.get("note"),
-    });
-  }
-  return <details>
-    <summary className="cursor-pointer font-semibold">انتقال بین حساب‌های خودم</summary>
-    <form className="mt-3 grid gap-2" onSubmit={submit}>
-      <label>حساب مبدأ <select className={controlClass} name="from" required>
-        <option value="">انتخاب حساب</option>
-        {active.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-      </select></label>
-      <label>حساب مقصد <select className={controlClass} name="to" required>
-        <option value="">انتخاب حساب</option>
-        {active.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-      </select></label>
-      <label>زمان انتقال <Input name="occurredAt" required type="datetime-local" /></label>
-      <label>مبلغ (ریال) <Input min={1} name="amount" required step={1} type="number" /></label>
-      <label>کارمزد (ریال) <Input min={0} name="fee" step={1} type="number" /></label>
-      <label>یادداشت <Input maxLength={300} name="note" /></label>
-      {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-      {mutation.isSuccess && <p role="status">انتقال ثبت شد.</p>}
-      <Button disabled={mutation.isPending} type="submit">ثبت انتقال</Button>
-    </form>
-  </details>;
+function BalanceDateTime({ label, onChange }: { label: string; onChange: (value: string) => void }) {
+  return <div className="min-w-0">
+    <p>{label}</p>
+    <DatePicker className="block w-full [&_input]:h-12 [&_input]:w-full [&_input]:min-w-0"
+      defaultDate={null} placeholder={`انتخاب ${label}`} locale="fa" minuteStep={1} precision="datetime" system="jalali"
+      onChange={(_, date) => {
+        if (date.precision === "datetime") onChange(jalaliToIso(date.year, date.month, date.day, date.hour, date.minute));
+      }} />
+  </div>;
 }
 
 function AccountForm({ account, onDone }: { account?: AccountBalance; onDone: () => void }) {
   const cache = useQueryClient();
+  const [type, setType] = useState(account?.type ?? "bank");
+  const [openingDate, setOpeningDate] = useState("");
+  const [openingError, setOpeningError] = useState(false);
+  const initialDigits = account?.maskedIdentifier?.match(/[0-9۰-۹٠-٩]{4}$/u)?.[0] ?? "";
   const mutation = useMutation({
     mutationFn: (body: object) => api(account ? `/api/accounts/${account.id}` : "/api/accounts", {
       method: account ? "PATCH" : "POST", body: JSON.stringify(body),
@@ -69,26 +45,41 @@ function AccountForm({ account, onDone }: { account?: AccountBalance; onDone: ()
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const date = String(form.get("openingDate") ?? "");
     const amount = String(form.get("openingRial") ?? "");
+    if (!account && Boolean(openingDate) !== Boolean(amount)) {
+      setOpeningError(true);
+      return;
+    }
+    setOpeningError(false);
+    const digits = form.get("maskedIdentifier");
     mutation.mutate({
-      name: form.get("name"), type: form.get("type"), bankId: form.get("bankId") || null,
-      maskedIdentifier: form.get("maskedIdentifier") || null, includeInLiquidity: form.has("include"),
-      ...(!account && date && amount ? { opening: { observedAt: new Date(date).toISOString(), balanceRial: Number(amount) } } : {}),
+      name: form.get("name"), type, bankId: type === "bank" ? form.get("bankId") || null : null,
+      maskedIdentifier: digits === initialDigits ? account?.maskedIdentifier ?? null : digits || null,
+      includeInLiquidity: form.has("include"),
+      ...(!account && openingDate && amount ? { opening: { observedAt: openingDate, balanceRial: Number(amount) } } : {}),
     });
   }
   return <form className="space-y-3 rounded-xl border border-border bg-surface p-4" onSubmit={save}>
     <h3 className="font-semibold">{account ? "ویرایش حساب" : "حساب جدید"}</h3>
     <label className="block">نام <Input defaultValue={account?.name} maxLength={80} name="name" required /></label>
-    <label className="block">نوع <select className={controlClass} defaultValue={account?.type ?? "bank"} name="type">
+    <label className="block">نوع <select className={controlClass} value={type} onChange={(event) => setType(event.target.value as AccountBalance["type"])} name="type">
       {Object.entries(typeLabels).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
     </select></label>
-    <label className="block">شناسه بانک <Input defaultValue={account?.bankId ?? ""} maxLength={40} name="bankId" /></label>
-    <label className="block">رقم‌های پایانی حساب <Input defaultValue={account?.maskedIdentifier ?? ""} dir="ltr" maxLength={12} name="maskedIdentifier" /></label>
+    {type === "bank" && <label className="block">بانک
+      <select className={controlClass} defaultValue={account?.bankId ?? ""} name="bankId">
+        <option value="">انتخاب بانک (اختیاری)</option>
+        {account?.bankId && !bankLabels.has(account.bankId) && <option value={account.bankId}>{account.bankId}</option>}
+        {Array.from(bankLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>}
+    <label className="block">۴ رقم پایانی حساب
+      <Input defaultValue={initialDigits} dir="ltr" inputMode="numeric" maxLength={4} pattern="[0-9۰-۹٠-٩]{4}" name="maskedIdentifier" />
+    </label>
     {!account && <div className="grid gap-3 sm:grid-cols-2">
-      <label className="block">ماندهٔ آغازین (ریال) <Input name="openingRial" step={1} type="number" /></label>
-      <label className="block">تاریخ و زمان ماندهٔ آغازین <Input name="openingDate" type="datetime-local" /></label>
+      <label className="block">مانده آغازین (ریال) <Input name="openingRial" step={1} type="number" /></label>
+      <BalanceDateTime label="تاریخ و زمان مانده آغازین" onChange={setOpeningDate} />
     </div>}
+    {openingError && <p className="text-sm text-expense" role="alert">برای ثبت مانده آغازین، مبلغ و تاریخ و زمان را وارد کن.</p>}
     <label className="flex items-center gap-2"><input defaultChecked={account?.includeInLiquidity ?? true} name="include" type="checkbox" /> در مجموع نقدینگی لحاظ شود</label>
     {mutation.isError && <p role="alert">{mutation.error.message}</p>}
     <div className="flex flex-wrap gap-2">
@@ -106,17 +97,19 @@ function AccountDetails({ account }: { account: AccountBalance }) {
     mutationFn: (body: object) => api(`/api/accounts/${account.id}/snapshots`, { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => cache.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
+  const [observedAt, setObservedAt] = useState("");
   function record(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (!observedAt) return;
     snapshot.mutate({
       source: "manual", balanceRial: Number(form.get("balanceRial")), note: form.get("note"),
-      observedAt: new Date(String(form.get("observedAt"))).toISOString(),
+      observedAt,
     });
   }
   return <div className="mt-4 space-y-3">
     <h4 className="font-semibold">مغایرت‌ها</h4>
-    {cases.isLoading && <p role="status">در حال بررسی مانده‌ها…</p>}
+    {cases.isLoading && <WaitingIndicator label="در حال بررسی مانده‌ها" />}
     {cases.isError && <p role="alert">دریافت مغایرت‌ها انجام نشد.</p>}
     {cases.data && !cases.data.cases.length && <p>مغایرتی در مانده‌های ثبت‌شده پیدا نشد.</p>}
     {cases.data?.cases.map((item) => <div className="rounded-lg border border-border p-3" key={item.toSnapshotId}>
@@ -127,11 +120,11 @@ function AccountDetails({ account }: { account: AccountBalance }) {
     <form className="grid gap-2" onSubmit={record}>
       <h4 className="font-semibold">ثبت مانده یا اصلاح مستند</h4>
       <label>مانده (ریال) <Input name="balanceRial" required step={1} type="number" /></label>
-      <label>تاریخ و زمان مشاهده <Input name="observedAt" required type="datetime-local" /></label>
+      <BalanceDateTime label="تاریخ و زمان مشاهده" onChange={setObservedAt} />
       <label>دلیل ثبت <Input maxLength={300} name="note" required /></label>
       {snapshot.isError && <p role="alert">{snapshot.error.message}</p>}
       {snapshot.isSuccess && <p role="status">مانده ثبت شد.</p>}
-      <Button disabled={snapshot.isPending} type="submit" variant="outline">ثبت مانده</Button>
+      <Button disabled={!observedAt || snapshot.isPending} type="submit" variant="outline">ثبت مانده</Button>
     </form>
   </div>;
 }
@@ -160,8 +153,38 @@ function ReviewForm({ accountId, item }: { accountId: string; item: ReviewedReco
     </select></label>
     <label>یادداشت رسیدگی <Input defaultValue={item.review?.note} maxLength={300} name="note" required /></label>
     {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-    <Button disabled={mutation.isPending} size="sm" type="submit" variant="outline">ذخیرهٔ وضعیت</Button>
+    <Button disabled={mutation.isPending} size="sm" type="submit" variant="outline">ذخیره وضعیت</Button>
   </form>;
+}
+
+export function AccountTools() {
+  const [active, setActive] = useState<string>();
+  const { data, isLoading, isError } = useQuery(accountsQuery);
+  if (isLoading) return <WaitingIndicator label="در حال دریافت حساب‌ها" />;
+  if (isError) return <p role="alert">دریافت حساب‌ها انجام نشد.</p>;
+  const accounts = data?.accounts ?? [];
+  const eligible = accounts.filter((account) => account.status === "active" || account.mergedIntoAccountRef);
+  const tools = [
+    { id: "match", title: "تطبیق شناسه بانکی", text: "شناسه‌های پیام بانکی را به حساب درست وصل کن.", content: () => <AccountMapping accounts={accounts} /> },
+    { id: "merge", title: "ادغام حساب‌ها", text: "دو حساب تکراری را بررسی و در یک حساب ادغام کن.", content: () => <>
+      {eligible.length < 2 && <p>برای ادغام، دو حساب لازم است.</p>}
+      {eligible.map((account) => <article className="flow-card" key={account.id}>
+        <h3 className="font-semibold">{account.name}{account.status === "archived" && " · بایگانی‌شده"}</h3>
+        <AccountMergeForm accounts={accounts} source={account} />
+      </article>)}
+    </> },
+    { id: "transfers", title: "مدیریت انتقال‌ها", text: "تراکنش‌های مرتبط را به انتقال بین حساب‌ها وصل کن.", content: () =>
+      accounts.length > 1 ? <TransferManagement accounts={accounts} /> : <p>برای تطبیق انتقال، دو حساب لازم است.</p> },
+  ];
+  return <div className="space-y-3">
+    {tools.map(({ id, title, text, content }) => <section className="flow-card space-y-2" key={id}>
+      <h2 className="flow-card-title">{title}</h2>
+      <p className="flow-hint">{text}</p>
+      <FlowButton aria-expanded={active === id} aria-label={active === id ? `بستن ${title}` : `باز کردن ${title}`} className="w-full"
+        onClick={() => setActive(active === id ? undefined : id)} variant="secondary">{active === id ? "بستن" : "باز کردن"}</FlowButton>
+      <div hidden={active !== id} className={active === id ? "space-y-2 pt-2" : undefined}>{active === id && content()}</div>
+    </section>)}
+  </div>;
 }
 
 export function AccountsView() {
@@ -175,35 +198,45 @@ export function AccountsView() {
     }),
     onSuccess: () => cache.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
-  return <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-    <div className="flex items-center justify-between gap-3">
-      <h2 className="font-semibold">حساب‌ها</h2>
-      <Button onClick={() => setEditing("new")} variant="outline">افزودن حساب</Button>
-    </div>
-    {editing && <AccountForm account={editing === "new" ? undefined : editing} key={editing === "new" ? editing : editing.id} onDone={() => setEditing(null)} />}
-    {isLoading && <p role="status">در حال دریافت حساب‌ها…</p>}
+  return <section className="flex min-h-[calc(100dvh-100px)] flex-col gap-3 lg:min-h-0">
+    {isLoading && <WaitingIndicator label="در حال دریافت حساب‌ها" />}
     {isError && <p role="alert">دریافت حساب‌ها انجام نشد.</p>}
     {archive.isError && <p role="alert">{archive.error.message}</p>}
     {data && <div className="space-y-3">
-      <p><strong>مجموع ماندهٔ قطعی</strong> {money(data.totalRial)}</p>
-      <TransferForm accounts={data.accounts} />
-      {data.accounts.length > 1 && <TransferManagement accounts={data.accounts} />}
-      <AccountMapping accounts={data.accounts} />
-      {data.unassignedTransactionCount > 0 && <p>نیازمند تعیین حساب · {data.unassignedTransactionCount.toLocaleString("fa-IR")} تراکنش</p>}
-      {data.accounts.map((account) => <article className="rounded-lg border border-border p-3" key={account.id}>
-        <h3 className="font-semibold">{account.name} · {typeLabels[account.type]} {account.status === "archived" && "· بایگانی‌شده"}</h3>
-        <p>{[account.bankId, account.maskedIdentifier].filter(Boolean).join(" · ")}</p>
-        <p>ماندهٔ محاسبه‌شده {money(account.balanceRial)} · {confidenceLabels[account.confidence]}</p>
-        <p>آخرین ماندهٔ گزارش‌شده {money(account.reportedBalanceRial)} {account.asOf && `· ${formatJalaliDateTime(account.asOf)}`}</p>
-        {account.computedThrough && <p>محاسبه تا {formatJalaliDateTime(account.computedThrough)}</p>}
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button onClick={() => setEditing(account)} size="sm" variant="outline">ویرایش</Button>
-          {!account.mergedIntoAccountRef && <Button disabled={archive.isPending} onClick={() => archive.mutate(account)} size="sm" variant="outline">{account.status === "active" ? "بایگانی" : "فعال‌کردن"}</Button>}
-          <Button aria-expanded={account.id === expanded} onClick={() => setExpanded(account.id === expanded ? null : account.id)} size="sm" variant="outline">بررسی مانده</Button>
+      <div className="flow-card text-right">
+        <h2 className="flow-hint">مانده ثبت‌شده حساب‌ها</h2>
+        <p className="mt-2 text-[26px] font-bold">{money(data.totalRial)}</p>
+      </div>
+      {data.unassignedTransactionCount > 0 && <p className="flow-hint">نیازمند تعیین حساب · {data.unassignedTransactionCount.toLocaleString("fa-IR")} تراکنش</p>}
+      {editing === "new" && <AccountForm key="new" onDone={() => setEditing(null)} />}
+      {data.accounts.map((account) => <article className="flow-card space-y-2" key={account.id}>
+        <div className="flow-row">
+          <h3 className="text-muted-foreground">{account.name}{account.maskedIdentifier && <> · <bdi>{account.maskedIdentifier}</bdi></>}{account.status === "archived" && " · بایگانی‌شده"}</h3>
+          <strong>{money(account.balanceRial)}</strong>
         </div>
-        {expanded === account.id && <AccountDetails account={account} />}
-        <AccountMergeForm accounts={data.accounts} source={account} />
+        <p className="flow-hint">{account.asOf ? `آخرین ثبت مانده: ${formatJalaliShort(account.asOf)}` : confidenceLabels[account.confidence]}</p>
+        <FlowButton aria-expanded={account.id === expanded} className="w-full" onClick={() => setExpanded(account.id === expanded ? null : account.id)}
+          variant="secondary">ثبت یا اصلاح مانده</FlowButton>
+        {expanded === account.id && <>
+          <AccountDetails account={account} />
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">جزئیات حساب</summary>
+            <div className="mt-2 space-y-2">
+              <p>{typeLabels[account.type]}{account.bankId && ` · ${bankLabels.get(account.bankId) ?? account.bankId}`} · {confidenceLabels[account.confidence]}</p>
+              <p>آخرین مانده گزارش‌شده {money(account.reportedBalanceRial)}</p>
+              {account.computedThrough && <p>محاسبه تا {formatJalaliDateTime(account.computedThrough)}</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => setEditing(account)} size="sm" variant="outline">ویرایش</Button>
+                {!account.mergedIntoAccountRef && <Button disabled={archive.isPending} onClick={() => archive.mutate(account)} size="sm" variant="outline">{account.status === "active" ? "بایگانی" : "فعال‌کردن"}</Button>}
+              </div>
+            </div>
+          </details>
+        </>}
+        {editing && editing !== "new" && editing.id === account.id && <AccountForm account={editing} key={editing.id} onDone={() => setEditing(null)} />}
       </article>)}
     </div>}
+    <FlowActions className="settings-actions mt-auto">
+      <FlowButton disabled={!data} onClick={() => setEditing("new")}><span aria-hidden="true">＋</span> حساب جدید</FlowButton>
+    </FlowActions>
   </section>;
 }

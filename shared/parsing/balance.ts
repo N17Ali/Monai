@@ -2,7 +2,7 @@ import type { Transaction } from "../contracts/transaction";
 import { gregorianToJalali } from "./jalali";
 import { parseSms } from "./sms";
 
-const bankLabels: Record<string, string> = { blu: "بلو", tejarat: "بانک تجارت", mellat: "بانک ملت", resalat: "بانک رسالت" };
+import { bankLabels } from "./banks";
 
 type BalanceSource = Pick<Transaction, "accountId" | "bankId" | "balanceAfterRial" | "occurredAt">;
 
@@ -23,10 +23,10 @@ export function accountKey(item: BalanceSource) {
 
 function accountLabel(item: BalanceSource) {
   if (item.accountId) {
-    const bank = item.bankId ? bankLabels[item.bankId] : null;
+    const bank = item.bankId ? bankLabels.get(item.bankId) : null;
     return bank ? `${bank} ${item.accountId}` : `حساب ${item.accountId}`;
   }
-  if (item.bankId) return bankLabels[item.bankId] ?? item.bankId;
+  if (item.bankId) return bankLabels.get(item.bankId) ?? item.bankId;
   return "سایر حساب‌ها";
 }
 

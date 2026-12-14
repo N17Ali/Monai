@@ -3,7 +3,7 @@ import { categorySignature, defaults } from "./category.domain";
 import type { CategoryStorage, StoredCategory, StoredCategoryRule } from "./category.storage";
 
 const categoryColumns = "id,parent_id AS parentId,name,normalized_name AS normalizedName,type,archived";
-const ruleColumns = "id,category_id AS categoryId,kind,signature,enabled";
+const ruleColumns = "id,category_id AS categoryId,kind,signature,enabled,note";
 
 export function createD1CategoryStorage(db: Database, userId: string): CategoryStorage {
   const stmt = (sql: string, ...params: (string | number | null)[]) => db.$client.prepare(sql).bind(userId, ...params);
@@ -55,8 +55,8 @@ export function createD1CategoryStorage(db: Database, userId: string): CategoryS
     createRule: async (rule, note) => {
       const signature = await categorySignature(userId, note);
       if (!signature) return false;
-      const result = await stmt("INSERT OR IGNORE INTO category_rules(user_id,id,category_id,kind,signature) VALUES (?1,?2,?3,?4,?5)",
-        rule.id, rule.categoryId, rule.kind, signature).run();
+      const result = await stmt("INSERT OR IGNORE INTO category_rules(user_id,id,category_id,kind,signature,note) VALUES (?1,?2,?3,?4,?5,?6)",
+        rule.id, rule.categoryId, rule.kind, signature, rule.note).run();
       return result.meta.changes === 1;
     },
     setRuleEnabled: async (id, enabled) => {

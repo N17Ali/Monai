@@ -1,4 +1,7 @@
+import { Delete01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { createElement } from "react";
 import { toast } from "sonner";
 import { transactionListResponseSchema } from "@shared/contracts/api";
 import type { VerifiedTransactionUpdateInput } from "@shared/contracts/transaction";
@@ -58,7 +61,10 @@ export function useDeleteTransaction() {
     mutationFn: (id: string) => api(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: async () => {
       await Promise.all([queryClient.invalidateQueries({ queryKey: transactionKeys.all }), queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }), queryClient.invalidateQueries({ queryKey: categoryPreferencesQuery.queryKey })]);
-      toast.success("تراکنش حذف شد");
+      toast.success("تراکنش حذف شد", {
+        className: "transaction-deleted-toast",
+        icon: createElement(HugeiconsIcon, { "aria-hidden": true, icon: Delete01Icon, size: 18 }),
+      });
     },
     onError: () => toast.error("حذف تراکنش انجام نشد"),
   });

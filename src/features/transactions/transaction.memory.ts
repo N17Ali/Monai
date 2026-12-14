@@ -2,7 +2,7 @@ import type { TransferLink } from "../../../shared/contracts/accounts";
 import type { Transaction } from "../../../shared/contracts/transaction";
 import { transferSmsMatches } from "../accounts/transfer-evidence";
 import { categoryTypeFor } from "../../../shared/contracts/category";
-import { bulkCandidates, bulkLifetimeMs, bulkReviewWindow, previewResult, type BulkEntry, type BulkOperation } from "../categories/category.bulk";
+import { bulkCandidates, bulkLifetimeMs, bulkReviewWindow, previewResult, selectBulkEntries, type BulkOperation } from "../categories/category.bulk";
 import type { NewVerifiedTransaction, TransactionStorage } from "./transaction.storage";
 
 type Record = { transaction: Transaction; fingerprints: string[]; createdAt: string; revision: number };
@@ -47,7 +47,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
   const links = new Map<string, TransferLink>();
   const matches = new Map<string, string>();
   const fingerprintIndex = new Map<string, string>();
-  const operations = new Map<string, BulkOperation & { entries: BulkEntry[] }>();
+  const operations = new Map<string, BulkOperation>();
 
   for (const transaction of seed) records.set(transaction.id, toRecord(transaction, transaction.occurredAt));
 
@@ -146,16 +146,18 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         operations.set(operation.token, operation);
         return previewResult(operation, selection);
       },
-      transition: async ({ token }, action, now) => {
+      transition: async ({ token }, action, now, ids) => {
         const operation = operations.get(token);
         if (!operation) return false;
         const takingEffect = action === "apply";
         const next = takingEffect ? "applied" : "undone";
-        if (operation.state === next) return true;
+        const entries = selectBulkEntries(operation.entries, ids);
+        if (!entries) return false;
+        if (operation.state === next) return !ids || entries.length === operation.entries.length;
         if (operation.expiresAt < now || operation.state !== (takingEffect ? "previewed" : "applied")) return false;
         const target = takingEffect ? operation.categoryId : null;
         const matched: Record[] = [];
-        for (const entry of operation.entries) {
+        for (const entry of entries) {
           const record = records.get(entry.id);
           if (!record || record.revision !== entry.revision + (takingEffect ? 0 : 1) ||
             record.transaction.status !== "verified" || record.transaction.kind !== operation.kind ||
@@ -166,7 +168,7 @@ export function createMemoryTransactionStorage(_userId: string, seed: Transactio
         for (const record of matched) {
           updateRecord(record, { ...record.transaction, categoryId: target, categorySource: "manual", categoryAssignedAt: assignedAt });
         }
-        operations.set(token, { ...operation, state: next, expiresAt: takingEffect ? now + bulkLifetimeMs : operation.expiresAt });
+        operations.set(token, { ...operation, entries, state: next, expiresAt: takingEffect ? now + bulkLifetimeMs : operation.expiresAt });
         return true;
       },
     },

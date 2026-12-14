@@ -42,7 +42,7 @@ function renderHome() {
   const onCapture = vi.fn();
   const onEnrichment = vi.fn();
   const onTransactions = vi.fn();
-  render(<QueryClientProvider client={queryClient}><Home onCapture={onCapture} onEnrichment={onEnrichment} onTransactions={onTransactions} /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><Home onCapture={onCapture} onEnrichment={onEnrichment} onTransactions={onTransactions} onAccounts={vi.fn()} /></QueryClientProvider>);
   return { onCapture, onEnrichment, onTransactions };
 }
 
@@ -57,7 +57,7 @@ afterEach(cleanup);
 describe("home states", () => {
   it("shows onboarding for a new user with no data", async () => {
     const { onCapture } = renderHome();
-    await waitFor(() => expect(screen.getByText("اولین تراکنشت را وارد کن")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("اولین تراکنش را ثبت کن")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "ورود پیام بانکی" }));
     expect(onCapture).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "بررسی تراکنش‌ها" })).not.toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("home states", () => {
   it("shows the review state when drafts are pending", async () => {
     state.drafts = [transaction({ status: "needs_review", kind: "unknown" })];
     const { onEnrichment } = renderHome();
-    await waitFor(() => expect(screen.getByText("۱ تراکنش منتظر بررسی است")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("۱ تراکنش در انتظار بررسی")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "بررسی تراکنش‌ها" }));
     expect(onEnrichment).toHaveBeenCalledTimes(1);
   });
@@ -77,10 +77,8 @@ describe("home states", () => {
       transaction({ id: "t2", kind: "expense", amountRial: 400000, occurredAt: new Date(Date.now() - 3 * 24 * 3600_000).toISOString() }),
     ];
     const { onTransactions } = renderHome();
-    await waitFor(() => expect(screen.getByText("وضعیت مالی‌ات را بررسی کن")).toBeInTheDocument());
-    expect(screen.getByText("درآمد این ماه")).toBeInTheDocument();
-    expect(screen.getByText("هزینه این ماه")).toBeInTheDocument();
-    expect(screen.getByText("خالص این ماه")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "خالص این ماه" })).toBeInTheDocument();
+    expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(["درآمد", "هزینه"]);
     expect(screen.getByTestId("balance-flow-chart")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "مشاهده تراکنش‌ها" }));
     expect(onTransactions).toHaveBeenCalledTimes(1);
@@ -89,9 +87,9 @@ describe("home states", () => {
   it("hides the review action when there are no pending drafts", async () => {
     state.transactions = [transaction({ id: "t1" })];
     renderHome();
-    await waitFor(() => expect(screen.getByText("همه تراکنش‌ها بررسی شده‌اند")).toBeInTheDocument());
+    expect(await screen.findByRole("heading", { name: "تراکنش‌های اخیر" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "بررسی تراکنش‌ها" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ورود پیام جدید" })).toBeInTheDocument();
+
   });
 
   it("shows a load failure state when the data request fails", async () => {

@@ -23,7 +23,7 @@ describe("production browser auth gate", () => {
     }
 
     render(<AuthGate><PrivateApplication /></AuthGate>);
-    expect(await screen.findByRole("status")).toHaveTextContent("در حال بررسی نشست");
+    expect(await screen.findByRole("status", { name: "در حال بررسی نشست" })).toBeVisible();
     expect(renderPrivate).not.toHaveBeenCalled();
     confirm({ user: { id: "owner", username: "person" } });
     expect(await screen.findByText("private data")).toBeVisible();

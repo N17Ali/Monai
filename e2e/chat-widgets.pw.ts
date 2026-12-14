@@ -10,6 +10,28 @@ const output = {
   },
 };
 
+test("shows a selected donut category below the chart on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 742 });
+  const label = "خریدهای روزمره و هزینه‌های ضروری خانه";
+  await page.route(/\/api\/chat\/messages(?:\?.*)?$/, (route) => route.fulfill({ json: { messages: [
+    { id: "a1", role: "assistant", parts: [{ type: "tool-present_financial_data", toolCallId: "t1", state: "output-available", output: {
+      summary: output.summary,
+      widget: { ...output.widget, type: "donut", title: "دسته‌های هزینه", points: [{ label, values: [7_000] }, { label: "رفت‌وآمد", values: [3_000] }] },
+    } }] },
+  ] } }));
+  await page.goto("/?view=chat");
+  const widget = page.getByTestId("financial-widget");
+  const chart = widget.getByRole("img", { name: /جمع دسته‌ها/ });
+  await chart.locator(".recharts-pie-sector").first().dispatchEvent("click");
+  const selected = widget.getByRole("status");
+  await expect(selected).toContainText(label);
+  await expect(selected).toContainText("۷۰۰ تومان");
+  expect((await selected.boundingBox())!.y).toBeGreaterThanOrEqual((await chart.boundingBox())!.y + (await chart.boundingBox())!.height);
+  await widget.getByRole("button", { name: /رفت‌وآمد/ }).click();
+  await expect(selected).toContainText("رفت‌وآمد");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test("renders a widget-only snapshot after reload with an accessible table at 320px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 742 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });

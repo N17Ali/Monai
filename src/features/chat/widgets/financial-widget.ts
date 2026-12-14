@@ -77,8 +77,8 @@ export function buildFinancialWidget(transactions: Transaction[], input: unknown
       const result = effectiveGrouping === "category"
         ? summarizeCategories(scoped, filters, sources.categories ?? [])
         : summarizeTransactions(scoped, { ...filters, groupBy: effectiveGrouping });
-      if (!result.count) return noWidget("هزینهٔ تأییدشده‌ای در این بازه ثبت نشده است.");
-      const warnings = effectiveGrouping === groupBy ? [] : ["برای حفظ همهٔ مبالغ، هزینه‌ها به تفکیک هفته نمایش داده می‌شوند."];
+      if (!result.count) return noWidget("هزینه تأییدشده‌ای در این بازه ثبت نشده است.");
+      const warnings = effectiveGrouping === groupBy ? [] : ["برای حفظ همه مبالغ، هزینه‌ها به تفکیک هفته نمایش داده می‌شوند."];
       const type = chartType === "donut" && result.totalToman > 0 ? "donut" : "bar";
       value = {
         summary: { totalRial: tomanToRial(result.totalToman), count: result.count },
@@ -96,11 +96,11 @@ export function buildFinancialWidget(transactions: Transaction[], input: unknown
         return { label, values: [history.get(label) ?? null] };
       });
       const samples = points.flatMap(({ values }) => values[0] === null ? [] : [values[0]]);
-      if (!samples.length) return noWidget("در این بازه ماندهٔ ثبت‌شده‌ای در دسترس نیست.");
+      if (!samples.length) return noWidget("در این بازه مانده ثبت‌شده‌ای در دسترس نیست.");
       value = {
         summary: { totalRial: [...points].reverse().find(({ label }) => history.has(label))?.values[0] ?? null, count: samples.length },
         widget: {
-          ...base, type: "line", title: "روند ماندهٔ ثبت‌شده", series: [{ key: "balance", label: "مانده" }], points,
+          ...base, type: "line", title: "روند مانده ثبت‌شده", series: [{ key: "balance", label: "مانده" }], points,
           warnings: [sources.getBalanceHistory
             ? "مانده از گردش و شواهد حساب‌های انتخاب‌شده محاسبه شده است. روزهای نامطمئن یا بدون ثبت خالی‌اند."
             : "مانده بر اساس آخرین ثبت هر حساب است. روزهای بدون ثبت در نمودار خالی هستند."],
@@ -139,7 +139,7 @@ export function buildFinancialWidget(transactions: Transaction[], input: unknown
       const { previousFromJalali, previousToJalali } = query.data;
       const previousStart = dayInstant(previousFromJalali);
       const previousEnd = dayInstant(previousToJalali);
-      if (previousEnd >= start || previousEnd - previousStart !== end - start) return noWidget("برای مقایسه، دو بازهٔ هم‌اندازه و بدون هم‌پوشانی انتخاب کنید.");
+      if (previousEnd >= start || previousEnd - previousStart !== end - start) return noWidget("برای مقایسه، دو بازه هم‌اندازه و بدون هم‌پوشانی انتخاب کنید.");
       const current = summarizeTransactions(scoped, filters);
       const previous = summarizeTransactions(scoped, { ...filters, fromJalali: previousFromJalali, toJalali: previousToJalali });
       const currentRial = tomanToRial(current.totalToman);
@@ -147,7 +147,7 @@ export function buildFinancialWidget(transactions: Transaction[], input: unknown
       value = {
         summary: { totalRial: currentRial, count: current.count, comparisonTotalRial: previousRial, deltaRial: currentRial - previousRial },
         widget: {
-          ...base, type: "comparison", title: "مقایسهٔ تراکنش‌های دو بازه", series: amountSeries,
+          ...base, type: "comparison", title: "مقایسه تراکنش‌های دو بازه", series: amountSeries,
           points: [{ label: `${previousFromJalali} تا ${previousToJalali}`, values: [previousRial] }, { label: `${fromJalali} تا ${toJalali}`, values: [currentRial] }],
         },
       };
@@ -155,7 +155,7 @@ export function buildFinancialWidget(transactions: Transaction[], input: unknown
     }
   }
   const result = widgetToolOutputSchema.safeParse(value);
-  return result.success ? result.data : noWidget("دادهٔ معتبر برای نمایش آماده نشد.");
+  return result.success ? result.data : noWidget("داده معتبر برای نمایش آماده نشد.");
 }
 
 function summarizeCategories(transactions: Transaction[], filters: SummaryQuery, categories: NonNullable<FinancialWidgetSources["categories"]>) {
@@ -190,7 +190,7 @@ async function buildForecastWidget(until: string | undefined, getForecast: Finan
     return days.slice(start, stop).reduce((lowest, point) =>
       (point.projectedBalanceRial ?? Infinity) < (lowest.projectedBalanceRial ?? Infinity) ? point : lowest);
   }), days[days.length - 1]];
-  const graphWarnings = days.length > 60 ? ["برای بازهٔ طولانی، روز کمترین مانده در هر بخش نمایش داده می‌شود."] : [];
+  const graphWarnings = days.length > 60 ? ["برای بازه طولانی، روز کمترین مانده در هر بخش نمایش داده می‌شود."] : [];
   const warnings = [...graphWarnings, ...forecast.warnings, ...forecast.assumptions].slice(0, 8).map((text) => text.slice(0, 200));
   const result = widgetToolOutputSchema.safeParse({
     summary: {
@@ -202,22 +202,26 @@ async function buildForecastWidget(until: string | undefined, getForecast: Finan
       source: { queryId: crypto.randomUUID(), verifiedOnly: true }, warnings,
       quality: forecast.dataQuality, safeToSpendRial: forecast.safeToSpendRial,
       safeDailyRial: forecast.safeDailyRial, reserveRial: forecast.reserveRial,
-      series: [{ key: "balance", label: "ماندهٔ پیش‌بینی‌شده" }, { key: "reserve", label: "ذخیره" }],
+      series: [{ key: "balance", label: "مانده پیش‌بینی‌شده" }, { key: "reserve", label: "ذخیره" }],
       points: points.map(({ day, projectedBalanceRial }) => ({ label: day, values: [projectedBalanceRial, forecast.reserveRial] })),
     },
   });
-  return result.success ? result.data : noWidget("دادهٔ معتبر برای نمایش آماده نشد.");
+  return result.success ? result.data : noWidget("داده معتبر برای نمایش آماده نشد.");
 }
 
 export function createFinancialWidgetTool(transactions: Transaction[], sources: FinancialWidgetSources = {}) {
   let remaining = MAX_CHAT_WIDGETS;
   return tool({
-    description: `Use for explicit presentation requests: spending chart, balance trend, metric, equal-length comparison, or largest transactions table.${sources.categories ? " Use groupBy category for saved category breakdowns." : " Do not use category grouping."}${sources.getForecast ? " Use mode forecast for forecast charts and read-only purchase what-if previews; optional until is a Jalali date. In that mode totalToman is safe-to-spend." : " Forecast presentation is unavailable."} Use Jalali date ranges, at most 60 days for balance and 366 for other date ranges. The server calculates all numbers. Use only the returned Toman summary in prose.`,
+    description: `Use when a spending breakdown, balance trend, total, equal-length comparison, ranked transaction list, or forecast would help answer the user, even without an explicit request for a widget.${sources.categories ? " Use groupBy category for saved category breakdowns." : " Do not use category grouping."}${sources.getForecast ? " Use mode forecast for forecast charts and read-only purchase what-if previews; optional until is a Jalali date. In that mode totalToman is safe-to-spend." : " Forecast presentation is unavailable."} Use zero-padded Jalali dates in YYYY/MM/DD with ASCII digits, at most 60 days for balance and 366 for other date ranges. The server calculates all numbers. Use only the returned Toman summary in prose.`,
     inputSchema: widgetQuery,
     outputSchema: widgetToolOutputSchema,
-    execute: (input) => {
-      if (remaining-- <= 0) return noWidget("سقف نمایش این پاسخ تکمیل شد.");
-      return input.mode === "forecast" ? buildForecastWidget(input.until, sources.getForecast) : buildFinancialWidget(transactions, input, undefined, sources);
+    execute: async (input) => {
+      if (remaining <= 0) return noWidget("سقف نمایش این پاسخ تکمیل شد.");
+      const output = input.mode === "forecast" ? await buildForecastWidget(input.until, sources.getForecast) : buildFinancialWidget(transactions, input, undefined, sources);
+      if (!output.widget) return output;
+      if (remaining <= 0) return noWidget("سقف نمایش این پاسخ تکمیل شد.");
+      remaining -= 1;
+      return output;
     },
     toModelOutput: ({ output: { summary } }) => {
       const toman = (rial: number | null | undefined) => rial == null ? null : rialToToman(rial);

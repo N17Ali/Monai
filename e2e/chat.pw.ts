@@ -52,7 +52,7 @@ test.describe("chat page", () => {
       await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
     });
     await page.goto("/?view=chat");
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await textarea.click();
     await textarea.pressSequentially("خط اول");
     await textarea.press("Shift+Enter");
@@ -90,8 +90,8 @@ test.describe("chat page", () => {
     const log = page.locator('[role="log"]');
     await expect(log.locator("text=پاسخ 23")).toBeVisible();
     expect(await log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)).toBe(0);
-    await page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟").fill("سلام");
-    await page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟").press("Enter");
+    await page.getByRole("textbox", { name: "پیام گفت‌وگو" }).fill("سلام");
+    await page.getByRole("textbox", { name: "پیام گفت‌وگو" }).press("Enter");
     await page.getByText("پاسخ آزمون").waitFor({ state: "attached" });
     await page.waitForTimeout(100);
     expect(await log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(1);
@@ -104,11 +104,11 @@ test.describe("chat page", () => {
       await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
     });
     await page.goto("/?view=chat");
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await textarea.fill("سلام");
     await textarea.press("Enter");
     await expect(page.locator(".dot-elastic")).toBeVisible();
-    await expect(page.locator('[role="log"] .rounded-xl')).toHaveCount(1);
+    await expect(page.locator('[role="log"] [data-role="user"], [role="log"] [data-role="assistant"]:has(.markdown-body)')).toHaveCount(1);
     await expect(page.getByText("پاسخ آزمون")).toBeVisible({ timeout: 5000 });
     await expect(page.locator(".dot-elastic")).toHaveCount(0);
   });
@@ -132,9 +132,9 @@ test.describe("chat history layout", () => {
     );
     await page.goto("/?view=chat");
 
-    await expect(page.locator('[role="log"] .rounded-xl')).toHaveCount(60);
+    await expect(page.locator('[role="log"] [data-role="user"], [role="log"] [data-role="assistant"]:has(.markdown-body)')).toHaveCount(60);
 
-    const composer = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const composer = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     const viewport = page.viewportSize();
     expect(viewport).not.toBeNull();
     const box = await composer.boundingBox();
@@ -147,18 +147,19 @@ test.describe("chat history layout", () => {
     const logBox = await log.boundingBox();
     expect(logBox).not.toBeNull();
     expect(logBox!.x).toBe(0);
-    expect(logBox!.x + logBox!.width).toBe(1024);
+    const sidebar = await page.getByRole("complementary").boundingBox();
+    expect(Math.abs(logBox!.x + logBox!.width - sidebar!.x)).toBeLessThan(1);
     expect(await log.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
 
     await page.reload();
-    await expect(page.locator('[role="log"] .rounded-xl')).toHaveCount(60);
+    await expect(page.locator('[role="log"] [data-role="user"], [role="log"] [data-role="assistant"]:has(.markdown-body)')).toHaveCount(60);
     await expect(page.getByText("پاسخ 29")).toBeInViewport();
     const reloadedBox = await composer.boundingBox();
     expect(reloadedBox).not.toBeNull();
     expect(reloadedBox!.y + reloadedBox!.height).toBeLessThanOrEqual(viewport!.height);
   });
 
-  test("eases to the end when the user sends a message while scrolled up", async ({ page }) => {
+  test("follows a new message and a long reply even when sent from older history", async ({ page }) => {
     // 24 pairs (48 messages) stays below the 50-message conversation cap,
     // so the composer remains enabled for the send below.
     await page.route("**/api/chat/messages", (route) =>
@@ -166,7 +167,8 @@ test.describe("chat history layout", () => {
     );
     await page.route("**/api/chat", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 600));
-      await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
+      const reply = Array.from({ length: 30 }, (_, index) => `بخش ${index + 1} پاسخ آزمون`).join("\n\n");
+      await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse(reply) });
     });
     await page.goto("/?view=chat");
     const log = page.locator('[role="log"]');
@@ -174,16 +176,12 @@ test.describe("chat history layout", () => {
     await log.evaluate((element) => {
       element.scrollTop = 0;
     });
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await textarea.fill("سلام");
     await textarea.press("Enter");
-    await page.waitForTimeout(80);
-    const during = await log.evaluate((element) => ({ top: element.scrollTop, max: element.scrollHeight - element.clientHeight }));
-    expect(during.top).toBeGreaterThan(0);
-    expect(during.top).toBeLessThan(during.max - 100);
-    await page.waitForTimeout(900);
-    const after = await log.evaluate((element) => ({ top: element.scrollTop, max: element.scrollHeight - element.clientHeight }));
-    expect(after.max - after.top).toBeLessThanOrEqual(1);
+    await expect(log.getByText("سلام", { exact: true })).toBeInViewport();
+    await expect(log.getByText("بخش 30 پاسخ آزمون", { exact: true })).toBeInViewport();
+    await expect.poll(() => log.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -195,16 +193,17 @@ test.describe("chat page on mobile", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(longHistory(30)) }),
     );
     await page.goto("/?view=chat");
-    await expect(page.locator('[role="log"] .rounded-xl')).toHaveCount(60);
+    await expect(page.locator('[role="log"] [data-role="user"], [role="log"] [data-role="assistant"]:has(.markdown-body)')).toHaveCount(60);
     const logBox = await page.locator('[role="log"]').boundingBox();
     expect(logBox).not.toBeNull();
     expect(logBox!.x).toBe(0);
     expect(logBox!.x + logBox!.width).toBe(390);
     const viewport = page.viewportSize();
     expect(viewport).not.toBeNull();
-    const box = await page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟").boundingBox();
+    const box = await page.getByRole("textbox", { name: "پیام گفت‌وگو" }).boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height - 64);
+    const navigation = await page.getByRole("navigation", { name: "ناوبری اصلی" }).boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(navigation!.y);
     await expect(page.getByText("پاسخ 29")).toBeInViewport();
   });
 
@@ -216,7 +215,7 @@ test.describe("chat page on mobile", () => {
       await route.fulfill({ status: 200, headers: STREAM_HEADERS, body: streamResponse("پاسخ آزمون") });
     });
     await page.goto("/?view=chat");
-    const textarea = page.getByPlaceholder("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = page.getByRole("textbox", { name: "پیام گفت‌وگو" });
     await textarea.click();
     await textarea.pressSequentially("خط اول");
     await textarea.press("Enter");

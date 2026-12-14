@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { useState } from "react";
 import { z } from "zod";
 import { iosDeviceSchema } from "@shared/contracts/api";
+import { FlowButton } from "@/components/ui/flow-screen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/shared/api/client";
@@ -58,19 +59,19 @@ export function IosShortcutSettings({ devices }: { devices: Device[] }) {
   const busy = issue.isPending || revoke.isPending || test.isPending;
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-5" aria-labelledby="ios-capture-title">
-      <h2 className="font-semibold" id="ios-capture-title">اتصال iPhone</h2>
-      <p className="mt-1 text-sm text-muted-foreground">میانبر آیفون پیام بانکی را برای بررسی به مونای می‌فرستد.</p>
+    <section className="space-y-3" aria-label="اتصال iPhone">
+      <h2 className="font-bold">افزودن دستگاه</h2>
+      <p className="flow-hint">برای دریافت پیام بانکی با میانبر iOS، یک کلید دستگاه بساز.</p>
       {!issued && (
-        <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={(event) => {
+        <form className="grid gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (name.trim()) issue.mutate(undefined);
         }}>
           <label className="flex-1 text-sm font-medium">
             نام دستگاه
-            <Input className="mt-2" maxLength={60} onChange={(event) => setName(event.target.value)} required value={name} />
+            <Input className="flow-input mt-1.5" placeholder="آیفون من" maxLength={60} onChange={(event) => setName(event.target.value)} required value={name} />
           </label>
-          <Button disabled={busy || !name.trim()} type="submit">ایجاد کلید دستگاه</Button>
+          <FlowButton disabled={busy || !name.trim()} type="submit">ایجاد کلید دستگاه</FlowButton>
         </form>
       )}
       {issued && (
@@ -86,7 +87,7 @@ export function IosShortcutSettings({ devices }: { devices: Device[] }) {
               <ol className="list-decimal space-y-2 ps-5">
                 <li>در Shortcuts میانبر «ثبت پیام بانکی مونای» را بساز. با If بررسی کن که Shortcut Input مقدار دارد. اگر خالی است، Stop This Shortcut را اجرا کن. متن را با Get Text from Input بگیر.</li>
                 <li>در Get Contents of URL، نشانی <code className="break-all" dir="ltr">{location.origin + capturePath}</code> را با روش POST تنظیم کن.</li>
-                <li>سربرگ Authorization را با مقدار «Bearer » و سپس کلید تنظیم کن. در Request Body گزینهٔ JSON را انتخاب کن. یک فیلد Text با کلید <code>text</code> بساز و مقدار را به خروجی Get Text from Input وصل کن.</li>
+                <li>سربرگ Authorization را با مقدار «Bearer » و سپس کلید تنظیم کن. در Request Body گزینه JSON را انتخاب کن. یک فیلد Text با کلید <code>text</code> بساز و مقدار را به خروجی Get Text from Input وصل کن.</li>
                 <li>برای آزمایش روی آیفون، درخواست POST با همان سربرگ را به نشانی <code className="break-all" dir="ltr">{location.origin + capturePath + "/test"}</code> بفرست. بدنه را خالی بگذار. پاسخ موفق حاوی <code>connected</code> است.</li>
               </ol>
               <div className="flex flex-wrap gap-2">
@@ -100,7 +101,7 @@ export function IosShortcutSettings({ devices }: { devices: Device[] }) {
             <>
               <h3 className="font-semibold">راه‌اندازی خودکارسازی شخصی</h3>
               <ol className="list-decimal space-y-2 ps-5">
-                <li>در بخش Automation، محرک Message را انتخاب کن. فرستندهٔ بانک و در صورت امکان بخشی از متن را مشخص کن.</li>
+                <li>در بخش Automation، محرک Message را انتخاب کن. فرستنده بانک و در صورت امکان بخشی از متن را مشخص کن.</li>
                 <li>در صورت وجود، Run Immediately را انتخاب کن. عمل Run Shortcut را روی «ثبت پیام بانکی مونای» تنظیم کن. اگر متغیر متن پیام در دسترس است، آن را به‌عنوان ورودی انتخاب کن.</li>
                 <li>برای اجرای دستی، میانبری جدا بساز که Get Clipboard را اجرا کند و متن کپی‌شده را با Run Shortcut به «ثبت پیام بانکی مونای» بدهد.</li>
                 <li>با پیام بانکی بدون رمز آزمایش کن و صندوق بررسی را ببین. اگر متن پیام در دسترس نیست یا اجرای خودکار هنگام قفل موفق نشد، میانبر دستی را اجرا کن. برای ارسال ناموفق آفلاین، پس از اتصال همان پیام را دوباره دستی بفرست.</li>
@@ -111,26 +112,23 @@ export function IosShortcutSettings({ devices }: { devices: Device[] }) {
           )}
         </div>
       )}
-      <ul className="mt-4 space-y-2">
+      <h2 className="font-bold">دستگاه‌های متصل</h2>
+      {!devices.length && <p className="flow-hint">هنوز دستگاهی متصل نشده است.</p>}
+      <ul className="space-y-3">
         {devices.map((device) => (
-          <li className="rounded-lg border border-border p-3" key={device.id}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-medium">{device.name}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {device.revokedAt ? "لغوشده" : Date.parse(device.expiresAt) <= Date.now() ? "منقضی" : "فعال"} · <code dir="ltr">{device.prefix}…</code>
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">{device.lastUsedAt
-                  ? `آخرین ثبت موفق، ${formatDate.format(new Date(device.lastUsedAt))}`
-                  : "هنوز پیامی ثبت نشده است"}</p>
-              </div>
+          <li className="flow-card space-y-2" key={device.id}>
+            <div className="flow-row">
+              <p className="text-muted-foreground">{device.name}</p>
+              <strong>{device.revokedAt ? "لغوشده" : Date.parse(device.expiresAt) <= Date.now() ? "منقضی" : "فعال"}</strong>
+            </div>
+            <p className="flow-hint">{device.lastUsedAt ? `آخرین دریافت: ${formatDate.format(new Date(device.lastUsedAt))}` : "هنوز پیامی ثبت نشده است"}</p>
+            <p className="flow-hint"><code dir="ltr">{device.prefix}…</code></p>
               {!device.revokedAt && (
-                <div className="flex gap-2">
-                  <Button disabled={busy || issued != null} onClick={() => issue.mutate(device.id)} type="button" variant="outline">تعویض کلید</Button>
-                  <Button disabled={busy} onClick={() => revoke.mutate(device.id)} type="button" variant="outline">لغو دسترسی</Button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <FlowButton disabled={busy || issued != null} onClick={() => issue.mutate(device.id)} type="button" variant="secondary">تعویض کلید</FlowButton>
+                  <FlowButton disabled={busy} onClick={() => revoke.mutate(device.id)} type="button" variant="secondary">لغو دسترسی</FlowButton>
                 </div>
               )}
-            </div>
           </li>
         ))}
       </ul>

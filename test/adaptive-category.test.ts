@@ -64,18 +64,27 @@ describe.each(["memory", "d1"] as const)("adaptive category endpoints over %s st
     } finally { close(); }
   });
 
-  it("previews, confirms, and undoes only exact uncategorized matches", async () => {
+  it("previews, confirms, and undoes uncategorized word matches with context and exceptions", async () => {
     const { alice, bob, close, sqlite } = fixture(backend);
     try {
       for (const data of [input, { ...input, amountToman: 22 }, { ...input, note: "اسنپ‌فود" }, { ...input, categoryId: FOOD }]) {
         expect((await alice.call("/transactions/manual", "POST", data)).status).toBe(201);
       }
+      for (const note of ["بنزین پراید", "پرداخت بنزین سراتو", "خرید پمپ بنزین پراید", "بنزین ژنراتور"]) {
+        expect((await alice.call("/transactions/manual", "POST", { ...input, note })).status).toBe(201);
+      }
+      const gasoline = { categoryId: TRANSPORT, kind: input.kind, note: "بنزین", exclude: "ژنراتور" };
+      const gasolinePreview = await (await alice.call("/categories/bulk-preview", "POST", gasoline)).json();
+      expect(gasolinePreview.count).toBe(2);
+      expect(gasolinePreview.notes).toEqual(expect.arrayContaining(["بنزین پراید", "پرداخت بنزین سراتو"]));
+      expect((await alice.call("/category-rules", "POST", { categoryId: TRANSPORT, kind: input.kind, note: "بنزین" })).status).toBe(201);
+      expect(await (await alice.call("/category-rules")).json()).toMatchObject({ rules: [{ note: "بنزین", categoryId: TRANSPORT }] });
       const bulk = { categoryId: TRANSPORT, kind: input.kind, note: input.note };
       const response = await alice.call("/categories/bulk-preview", "POST", bulk);
       expect(response.status).toBe(200);
       const preview = await response.json();
       expect(preview).toMatchObject({ count: 2, amountRial: 320, truncated: false });
-      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === null)).toHaveLength(3);
+      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === null)).toHaveLength(7);
       expect((await bob.call("/categories/bulk-apply", "POST", { token: preview.token })).status).toBe(404);
       for (let attempt = 0; attempt < 2; attempt++) {
         expect(await (await alice.call("/categories/bulk-apply", "POST", { token: preview.token })).json()).toEqual({ status: "applied" });
@@ -84,9 +93,30 @@ describe.each(["memory", "d1"] as const)("adaptive category endpoints over %s st
       for (let attempt = 0; attempt < 2; attempt++) {
         expect(await (await alice.call("/categories/bulk-undo", "POST", { token: preview.token })).json()).toEqual({ status: "undone" });
       }
-      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === null)).toHaveLength(3);
+      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === null)).toHaveLength(7);
       if (sqlite) expect(sqlite.prepare("SELECT COUNT(*) AS count FROM category_feedback").get()).toMatchObject({ count: 5 });
       expect((await alice.call("/categories/bulk-apply", "POST", { token: preview.token })).status).toBe(409);
+    } finally { close(); }
+  });
+
+  it("previews more than 30 matches and applies only selected IDs", async () => {
+    const { alice, close } = fixture(backend);
+    try {
+      for (let index = 0; index < 35; index++) {
+        expect((await alice.call("/transactions/manual", "POST", input)).status).toBe(201);
+      }
+      const result = await (await alice.call("/categories/bulk-preview", "POST", { kind: input.kind, note: input.note, categoryId: TRANSPORT })).json();
+      expect(result.matches).toHaveLength(35);
+      const [first, second] = result.matches;
+      const apply = (ids: string[]) => alice.call("/categories/bulk-apply", "POST", { token: result.token, ids });
+      expect((await apply([first.id, first.id])).status).toBe(409);
+      expect((await apply([first.id, "outside-preview"])).status).toBe(409);
+      expect((await apply([first.id])).status).toBe(200);
+      expect((await apply([first.id])).status).toBe(200);
+      expect((await apply([second.id])).status).toBe(409);
+      expect((await alice.storage.transactions.listVerified()).filter((item) => item.categoryId === TRANSPORT).map(({ id }) => id)).toEqual([first.id]);
+      expect((await alice.call("/categories/bulk-undo", "POST", { token: result.token })).status).toBe(200);
+      expect((await alice.storage.transactions.listVerified()).every((item) => item.categoryId === null)).toBe(true);
     } finally { close(); }
   });
 

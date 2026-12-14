@@ -20,7 +20,10 @@ export const suggestionInput = z.object({
 export const categoryRuleInput = suggestionInput.extend({
   categoryId: categoryIdSchema,
 }).strict();
+export const categoryBulkInput = categoryRuleInput.extend({ exclude: z.string().trim().max(60).optional() }).strict();
+export type CategoryBulkCue = CategoryCue & { exclude?: string };
 export const categoryBulkTokenInput = z.object({ token: z.uuid() }).strict();
+export const categoryBulkApplyInput = categoryBulkTokenInput.extend({ ids: z.array(z.string().min(1).max(100)).min(1).max(500).optional() }).strict();
 export const categoryFavoritesPatch = z.object({ favorite: z.boolean() }).strict();
 export const categoryPreferencesSchema = z.object({
   favorites: z.array(categoryIdSchema),
@@ -31,6 +34,8 @@ export const categoryBulkPreviewSchema = z.object({
   count: z.number().int().nonnegative(),
   amountRial: z.number().int().nonnegative(),
   truncated: z.boolean(),
+  notes: z.array(z.string()),
+  matches: z.array(z.object({ id: z.string(), note: z.string(), amountRial: z.number(), occurredAt: z.string() })),
   expiresAt: z.iso.datetime().nullable(),
 });
 
@@ -52,6 +57,7 @@ export type CategoryRule = {
   categoryId: string;
   kind: TransactionKind;
   enabled: boolean;
+  note: string | null;
 };
 export type CategorySuggestion = {
   categoryId: string;

@@ -1,28 +1,29 @@
-import { ClipboardIcon, ReceiptIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import chevron from "@/assets/figma/capture-chevron.svg?no-inline";
+import receipt from "@/assets/figma/receipt.svg?no-inline";
+import review from "@/assets/figma/review.svg?no-inline";
+import transfer from "@/assets/figma/transfer.svg?no-inline";
 import { cn } from "@/lib/utils";
 
-// The capture flow's two entry choices and the privacy note. Shared by the
-// mobile Drawer and the desktop Dialog so the icons, labels, and copy live
-// once; the containers stay presentation adapters.
-export function CaptureChoices({ onChoose, onConnectIos, className }: { onChoose: (choice: "clipboard" | "manual") => void; onConnectIos?: () => void; className?: string }) {
-  return (
-    <div className={cn("grid gap-3", className)}>
-      <button aria-label="خواندن پیام بانکی" className="choice-card choice-card-primary flex min-h-16 items-center gap-3 rounded-lg border border-primary bg-primary-soft p-3 text-start transition-[background-color,border-color,transform] duration-150 active:scale-[0.97]" onClick={() => onChoose("clipboard")} type="button">
-        <HugeiconsIcon className="text-primary" icon={ClipboardIcon} size={24} />
-        <span>
-          <strong className="block text-sm">خواندن پیام بانکی</strong>
-          <small className="mt-1 block text-muted-foreground">پیام کپی‌شده را سریع وارد کن</small>
-        </span>
-      </button>
-      <button aria-label="ثبت" className="choice-card flex min-h-16 items-center gap-3 rounded-lg border border-border bg-surface p-3 text-start transition-[background-color,border-color,transform] duration-150 active:scale-[0.97]" onClick={() => onChoose("manual")} type="button">
-        <HugeiconsIcon className="text-primary" icon={ReceiptIcon} size={24} />
-        <span>
-          <strong className="block text-sm">ثبت</strong>
-          <small className="mt-1 block text-muted-foreground">اگر پیام بانکی در دسترس نیست</small>
-        </span>
-      </button>
-      {onConnectIos && <button className="choice-card flex min-h-16 items-center gap-3 rounded-lg border border-border bg-surface p-3 text-start" onClick={onConnectIos} type="button">اتصال iPhone</button>}<p className="rounded-lg bg-surface-muted p-3 text-xs leading-6 text-muted-foreground">پیام فقط برای استخراج اطلاعات تراکنش بررسی می‌شود.<br />پیام‌های حاوی رمز ذخیره نمی‌شوند.</p>
-    </div>
-  );
+const choices = [
+  ["clipboard", review, "ورود پیام بانکی", "پیام را جای‌گذاری کن و پیش‌نویس بگیر"],
+  ["manual", receipt, "ثبت دستی", "مبلغ، تاریخ و دسته را وارد کن"],
+  ["transfer", transfer, "انتقال بین حساب‌ها", "جابه‌جایی بین حساب‌های خودت"],
+] as const;
+
+export function CaptureChoices({ onChoose, onConnectIos, className }: { onChoose: (choice: "clipboard" | "manual" | "transfer") => void; onConnectIos?: () => void; className?: string }) {
+  return <div className={cn("grid gap-[11px]", className)}>
+    {choices.map(([id, icon, title, description]) => <button
+      aria-label={id === "clipboard" ? "خواندن پیام بانکی" : id === "manual" ? "ثبت دستی" : undefined}
+      className={cn("choice-card flex min-h-16 items-center gap-2.5 rounded-[13px] border border-border px-2.5 text-start focus-visible:outline-ring", id === "clipboard" ? "bg-surface-muted" : "bg-surface")}
+      key={id}
+      onClick={() => onChoose(id)}
+      type="button"
+    >
+      <span className="grid size-9 shrink-0 place-items-center rounded-[13px] bg-surface-muted"><img alt="" className="monai-icon" src={icon} /></span>
+      <span className="min-w-0 flex-1"><strong className="block text-[15px] leading-[23px]">{title}</strong><small className="block text-xs leading-[18px] text-muted-foreground">{description}</small></span>
+      <img alt="" className="monai-icon" src={chevron} />
+    </button>)}
+    {onConnectIos && <button className="choice-card hidden min-h-11 rounded-[13px] border border-border bg-surface px-3 text-start lg:block" onClick={onConnectIos} type="button">اتصال iPhone</button>}
+    <p className="text-[11px] leading-[17px] text-muted-foreground">پیام‌های حاوی رمز ذخیره نمی‌شوند.</p>
+  </div>;
 }

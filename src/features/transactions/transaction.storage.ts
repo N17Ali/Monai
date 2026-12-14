@@ -1,6 +1,6 @@
 import type { Transaction, TransactionKind } from "../../../shared/contracts/transaction";
 import type { TransferLink } from "../../../shared/contracts/accounts";
-import type { CategoryCue } from "../../../shared/contracts/category";
+import type { CategoryBulkCue } from "../../../shared/contracts/category";
 import type { BulkAction, BulkOperation, BulkPreview } from "../categories/category.bulk";
 
 // A new imported draft, after deterministic parsing. The caller supplies the
@@ -72,8 +72,8 @@ export type DraftWriteResult = { status: "created"; id: string } | { status: "du
 
 export interface CategoryBulkStorage {
   get(token: string): Promise<BulkOperation | null>;
-  preview(cue: CategoryCue, categoryId: string, now: number): Promise<BulkPreview>;
-  transition(operation: BulkOperation, action: BulkAction, now: number): Promise<boolean>;
+  preview(cue: CategoryBulkCue, categoryId: string, now: number): Promise<BulkPreview>;
+  transition(operation: BulkOperation, action: BulkAction, now: number, ids?: string[]): Promise<boolean>;
 }
 
 // Transaction persistence seam. The D1 and in-memory adapters both uphold this

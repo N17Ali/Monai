@@ -1,8 +1,15 @@
+import eye from "@/assets/figma/eye.svg?no-inline";
+import logo from "@/assets/figma/monai-logo.png";
+import back from "@/assets/figma/back.svg?no-inline";
+import { FlowButton } from "@/components/ui/flow-screen";
+import { PageHeading } from "@/components/ui/page-heading";
+import { WaitingIndicator } from "@/components/ui/waiting-indicator";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type PropsWithChildren } from "react";
 import { ApiError } from "@shared/contracts/api";
 import { authCredentialsSchema, authUserResponseSchema, type PublicUser } from "@shared/contracts/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { api } from "@/shared/api/client";
 import { SESSION_CHANNEL, SESSION_EXPIRED, setExpectedAccount } from "@/shared/api/session-fetch";
 
@@ -11,6 +18,7 @@ const SessionContext = createContext<{ user: PublicUser; logout: () => Promise<v
 
 function CredentialsForm({ onSignedIn }: { onSignedIn: (user: PublicUser) => void }) {
   const [register, setRegister] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -39,26 +47,45 @@ function CredentialsForm({ onSignedIn }: { onSignedIn: (user: PublicUser) => voi
     }
   }
 
-  return <main className="grid min-h-[100dvh] place-items-center bg-background p-4">
-    <section className="w-full max-w-sm rounded-2xl border border-border bg-surface p-6 shadow-sm" aria-labelledby="auth-title">
-      <p className="text-sm font-bold text-primary">مانای</p>
-      <h1 className="mb-5 mt-1 text-2xl font-bold" id="auth-title">{register ? "ساخت حساب" : "ورود به حساب"}</h1>
-      <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
-        <label className="grid gap-1 text-sm font-medium">نام کاربری
-          <Input name="username" dir="ltr" autoComplete="username" required minLength={3} maxLength={32} />
+  function toggleRegister() {
+    setError("");
+    setPasswordVisible(false);
+    setRegister(!register);
+  }
+
+  return <main className="mx-auto min-h-dvh w-full max-w-[390px] bg-background">
+    {register && <PageHeading action={<Button aria-label="بازگشت به ورود" className="size-11 rounded-[13px]" onClick={toggleRegister} variant="secondary">
+      <img alt="" className="monai-icon rotate-180" src={back} />
+    </Button>} subtitle="مانای" title="ساخت حساب" />}
+    <section className="px-5 pt-5" aria-label={register ? "ساخت حساب" : undefined} aria-labelledby={register ? undefined : "auth-title"}>
+      {!register && <>
+        <img alt="مانای" className="mx-auto mb-[15px] aspect-[332/221] w-full max-w-[332px] rounded-[22px] object-cover" src={logo} />
+        <h1 className="mb-2 text-[28px] leading-[46px] font-bold" id="auth-title">ورود به حساب</h1>
+      </>}
+      <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
+        <label className={cn("grid text-[13px] font-medium", register ? "gap-1.5" : "gap-2.5")}>نام کاربری
+          <Input name="username" className="h-[50px] rounded-[13px] bg-surface text-right placeholder:text-[13px] dark:bg-surface" dir="ltr" placeholder="نام کاربری" autoComplete="username" required minLength={3} maxLength={32} />
         </label>
-        <label className="grid gap-1 text-sm font-medium">رمز عبور
-          <Input name="password" dir="ltr" type="password" autoComplete={register ? "new-password" : "current-password"} required minLength={8} />
+        <label className={cn("grid text-[13px] font-medium", register ? "gap-1.5" : "gap-2.5")} htmlFor="auth-password">رمز عبور
+          <span className="relative block">
+            <Input id="auth-password" name="password" className="h-[50px] rounded-[13px] bg-surface ps-12 text-right placeholder:text-[13px] dark:bg-surface" dir="ltr" placeholder={register ? "حداقل ۸ نویسه" : "رمز عبور"} type={passwordVisible ? "text" : "password"} autoComplete={register ? "new-password" : "current-password"} required minLength={8} />
+            <Button aria-label={passwordVisible ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"} aria-pressed={passwordVisible} className="absolute inset-y-0 end-1 my-auto size-10" onClick={() => setPasswordVisible(!passwordVisible)} size="icon" type="button" variant="ghost">
+              <img alt="" className="monai-icon" src={eye} />
+            </Button>
+          </span>
         </label>
-        {register && <label className="grid gap-1 text-sm font-medium">تکرار رمز عبور
-          <Input name="confirmPassword" dir="ltr" type="password" autoComplete="new-password" required minLength={8} />
+        {register && <label className="grid gap-1.5 text-[13px] font-medium">تکرار رمز عبور
+          <Input name="confirmPassword" className="h-[50px] rounded-[13px] bg-surface text-right placeholder:text-[13px] dark:bg-surface" dir="ltr" placeholder="رمز عبور را دوباره وارد کن" type="password" autoComplete="new-password" required minLength={8} />
         </label>}
         {error && <p className="text-sm text-expense" role="alert">{error}</p>}
-        <Button type="submit" disabled={busy}>{register ? "ثبت‌نام" : "ورود"}</Button>
+        <Button className="rounded-[15px] font-bold" type="submit" disabled={busy}>{register ? "ثبت‌نام" : "ورود"}</Button>
       </form>
-      <Button className="mt-4 w-full" type="button" disabled={busy} variant="ghost" onClick={() => { setError(""); setRegister(!register); }}>
-        {register ? "ورود به حساب موجود" : "ساخت حساب جدید"}
-      </Button>
+      <div className="mt-3 flex items-center justify-center text-sm text-muted-foreground">
+        {!register && <span>حساب نداری؟</span>}
+        <FlowButton className={register ? "w-full" : "font-bold text-primary"} type="button" disabled={busy} variant={register ? "secondary" : "ghost"} onClick={toggleRegister}>
+          {register ? "ورود به حساب موجود" : "ساخت حساب جدید"}
+        </FlowButton>
+      </div>
     </section>
   </main>;
 }
@@ -105,7 +132,7 @@ export function AuthGate({ children }: PropsWithChildren) {
     };
   }, [loadSession]);
 
-  if (session.status === "loading") return <p className="p-6 text-muted-foreground" role="status">در حال بررسی نشست…</p>;
+  if (session.status === "loading") return <WaitingIndicator label="در حال بررسی نشست" />;
   if (session.status === "error") return <main className="p-6">
     <p role="alert">بررسی نشست انجام نشد.</p><Button className="mt-4" onClick={() => void loadSession()}>تلاش دوباره</Button>
   </main>;
@@ -148,8 +175,7 @@ export function SessionControls() {
     }
   }
 
-  return <div className="relative ms-2">
-    <Button variant="ghost" size="sm" disabled={busy} onClick={() => void logout()} aria-label={`خروج از حساب ${session.user.username}`}>خروج</Button>
-    {error && <p className="absolute end-0 top-full z-30 min-w-36 rounded-md border border-border bg-surface p-2 text-sm text-expense" role="alert">خروج از حساب انجام نشد.</p>}
-  </div>;
+  const logoutButton = <Button className="w-full rounded-[14px] border border-border" variant="secondary" disabled={busy} onClick={() => void logout()} aria-label={`خروج از حساب ${session.user.username}`}>خروج از حساب</Button>;
+  const failure = error && <p className="mt-2 text-sm text-expense" role="alert">خروج از حساب انجام نشد.</p>;
+  return <div>{logoutButton}{failure}</div>;
 }

@@ -57,20 +57,20 @@ describe("conversation message limit", () => {
     seed("conversation-1", 50);
     renderChatView();
     await waitFor(() => expect(screen.getByText(/به سقف ۵۰ پیام رسیده است/)).toBeInTheDocument());
-    expect(screen.getByPlaceholderText("مثلاً این ماه چقدر خرج کردم؟")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "بپرس" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "پیام گفت‌وگو" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ارسال" })).toBeDisabled();
     expect(within(screen.getByRole("status")).getByRole("button", { name: "گفت‌وگوی جدید" })).toBeInTheDocument();
   });
 
   it("keeps the composer available below the limit", async () => {
     seed("conversation-1", 49);
     renderChatView();
-    const textarea = await screen.findByPlaceholderText("مثلاً این ماه چقدر خرج کردم؟");
+    const textarea = await screen.findByRole("textbox", { name: "پیام گفت‌وگو" });
     await waitFor(() => expect(textarea).toBeEnabled());
     expect(screen.getByText("پیام m48")).toBeInTheDocument();
     expect(screen.queryByText(/به سقف ۵۰ پیام رسیده است/)).not.toBeInTheDocument();
     fireEvent.change(textarea, { target: { value: "سلام" } });
-    expect(screen.getByRole("button", { name: "بپرس" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "ارسال" })).toBeEnabled();
   });
 
   it("re-enables the composer after opening a new conversation from the notice", async () => {
@@ -78,7 +78,7 @@ describe("conversation message limit", () => {
     renderChatView();
     await waitFor(() => expect(screen.getByText(/به سقف ۵۰ پیام رسیده است/)).toBeInTheDocument());
     fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "گفت‌وگوی جدید" }));
-    await waitFor(() => expect(screen.getByPlaceholderText("مثلاً این ماه چقدر خرج کردم؟")).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "پیام گفت‌وگو" })).toBeEnabled());
     expect(screen.queryByText(/به سقف ۵۰ پیام رسیده است/)).not.toBeInTheDocument();
   });
 });

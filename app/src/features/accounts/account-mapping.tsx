@@ -43,11 +43,11 @@ export function AccountMergeForm({ source, accounts }: { source: AccountBalance;
       </label>
       <Button disabled={!target || preview.isPending || confirm.isPending} onClick={() => preview.mutate(target)} size="sm" type="button" variant="outline">پیش‌نمایش ادغام</Button>
       {current && <div className="grid gap-2">
-        <p>{current.sourceTransactionCount.toLocaleString("fa-IR")} تراکنش در ماندهٔ حساب مقصد لحاظ می‌شود. حساب مبدأ بایگانی می‌شود و سابقهٔ ادغام ثبت می‌شود.</p>
+        <p>{current.sourceTransactionCount.toLocaleString("fa-IR")} تراکنش در مانده حساب مقصد لحاظ می‌شود. حساب مبدأ بایگانی می‌شود و سابقه ادغام ثبت می‌شود.</p>
         {current.conflicts.includes("linked_transfer") && <p role="alert">بین این دو حساب انتقال تطبیق‌یافته وجود دارد. پیش از ادغام، آن را بررسی کنید.</p>}
         {current.conflicts.includes("incompatible_accounts") && <p role="alert">حساب‌ها اکنون قابل ادغام نیستند.</p>}
         {!current.conflicts.length && <>
-          <p>ماندهٔ پیش‌بینی‌شدهٔ مقصد {rial(current.projectedBalanceRial)} · مجموع قطعی {rial(current.projectedTotalRial)}</p>
+          <p>مانده پیش‌بینی‌شده مقصد {rial(current.projectedBalanceRial)} · مجموع قطعی {rial(current.projectedTotalRial)}</p>
           <Button disabled={confirm.isPending} onClick={() => confirm.mutate(current)} size="sm" type="button">تأیید ادغام این دو حساب</Button>
         </>}
       </div>}
@@ -81,32 +81,26 @@ function LegacyMappingRow({ candidate, accounts }: { candidate: AccountMappingCa
 }
 
 export function AccountMapping({ accounts }: { accounts: AccountBalance[] }) {
-  const [open, setOpen] = useState(false);
   const mappings = useQuery({
     queryKey: ["accounts", "mappings"],
     queryFn: () => api<{ candidates: AccountMappingCandidate[]; unresolvedTransactionCount: number }>("/api/accounts/mappings"),
-    enabled: open,
   });
   const audit = useQuery({
     queryKey: ["accounts", "merges"],
     queryFn: () => api<{ merges: AccountMerge[] }>("/api/accounts/merges"),
-    enabled: open,
   });
   const comparison = useQuery({
     queryKey: ["accounts", "comparison"],
     queryFn: () => api<{ comparison: { legacyTotalRial: number; ledgerTotalRial: number | null; incompleteAccountCount: number } }>("/api/accounts?comparison"),
-    enabled: open,
   });
   const accountName = (id: string) => accounts.find((item) => item.id === id)?.name ?? "حساب";
-  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold">تعیین حساب داده‌های قبلی و سوابق ادغام</summary>
-    <div className="mt-3 grid gap-3">
+  return <div className="mt-3 grid gap-3">
       {comparison.data?.comparison && <p className="text-sm">
-        ماندهٔ روش قبلی {rial(comparison.data.comparison.legacyTotalRial)} · مجموع حساب‌های قطعی {rial(comparison.data.comparison.ledgerTotalRial)}
-        {comparison.data.comparison.incompleteAccountCount > 0 && " · بعضی حساب‌ها ماندهٔ قطعی ندارند."}
+        مانده روش قبلی {rial(comparison.data.comparison.legacyTotalRial)} · مجموع حساب‌های قطعی {rial(comparison.data.comparison.ledgerTotalRial)}
+        {comparison.data.comparison.incompleteAccountCount > 0 && " · بعضی حساب‌ها مانده قطعی ندارند."}
       </p>}
       {mappings.data?.candidates.map((item) => <LegacyMappingRow candidate={item} accounts={accounts} key={item.identifierKey} />)}
-      {!!mappings.data?.unresolvedTransactionCount && <p>برای {mappings.data.unresolvedTransactionCount.toLocaleString("fa-IR")} تراکنش شناسهٔ کامل موجود نیست. حساب را از صفحهٔ تراکنش تعیین کنید.</p>}
+      {!!mappings.data?.unresolvedTransactionCount && <p>برای {mappings.data.unresolvedTransactionCount.toLocaleString("fa-IR")} تراکنش شناسه کامل موجود نیست. حساب را از صفحه تراکنش تعیین کنید.</p>}
       {!!audit.data?.merges.length && <section>
         <h3 className="font-semibold">سوابق ادغام</h3>
         {audit.data.merges.map((record) => <p key={record.id}>
@@ -114,6 +108,5 @@ export function AccountMapping({ accounts }: { accounts: AccountBalance[] }) {
         </p>)}
       </section>}
       {(mappings.isError || audit.isError || comparison.isError) && <p role="alert">دریافت اطلاعات تعیین حساب یا سوابق ادغام انجام نشد.</p>}
-    </div>
-  </details>;
+  </div>;
 }

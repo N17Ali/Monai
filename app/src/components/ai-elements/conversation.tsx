@@ -8,7 +8,3 @@ export function Conversation({ ref, className, ...props }: HTMLAttributes<HTMLDi
 export function ConversationContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-4 p-4", className)} {...props} />;
 }
-
-export function ConversationEmptyState({ title, description }: { title: string; description: string }) {
-  return <div className="grid min-h-72 place-content-center text-center"><h2 className="font-semibold">{title}</h2><p className="mt-2 text-sm text-muted-foreground">{description}</p></div>;
-}

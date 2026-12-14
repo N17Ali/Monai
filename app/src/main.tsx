@@ -10,8 +10,7 @@ import { Providers } from "./app/providers";
 import { AuthGate } from "./features/auth/auth-gate";
 
 const savedTheme = localStorage.getItem("monai-theme");
-const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-if (savedTheme === "dark" || (!savedTheme && systemDark)) {
+if (savedTheme !== "light") {
   document.documentElement.classList.add("dark");
 }
 

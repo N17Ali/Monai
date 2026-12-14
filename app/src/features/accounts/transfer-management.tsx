@@ -1,3 +1,4 @@
+import { WaitingIndicator } from "@/components/ui/waiting-indicator";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AccountBalance, TransferLink } from "@shared/contracts/accounts";
@@ -43,9 +44,7 @@ export function TransferManagement({ accounts }: { accounts: AccountBalance[] })
   const description = (out: Transaction | undefined, incoming: Transaction | undefined) =>
     `${accountName(out?.accountRef)} ← ${accountName(incoming?.accountRef)}${out ? ` · ${formatToman(out.amountRial)}` : ""}`;
 
-  return <details>
-    <summary className="cursor-pointer font-semibold">تطبیق انتقال‌ها</summary>
-    <div className="mt-3 space-y-3">
+  return <div className="mt-3 space-y-3">
       {transferLinks.map((item) => <div className="flex flex-wrap items-center justify-between gap-2" key={item.id}>
         <p>{description(transactionsById.get(item.outTxId), transactionsById.get(item.inTxId))}</p>
         <Button disabled={update.isPending} onClick={() => update.mutate(item.id)} size="sm" type="button" variant="outline">برداشتن تطبیق</Button>
@@ -58,13 +57,12 @@ export function TransferManagement({ accounts }: { accounts: AccountBalance[] })
           </option>)}
         </select>
       </label>}
-      {outTxId && candidates.isFetching && <p role="status">در حال بررسی انتقال‌ها…</p>}
+      {outTxId && candidates.isFetching && <WaitingIndicator label="در حال بررسی انتقال‌ها" />}
       {outTxId && candidates.data?.candidates.length === 0 && <p>انتقال ورودی سازگاری برای این تراکنش پیدا نشد.</p>}
       {candidates.data?.candidates.map((item) => <div className="flex flex-wrap items-center justify-between gap-2" key={item.inTxId}>
         <p>{accountName(item.accountRef)} · {formatJalaliDateTime(item.occurredAt)}</p>
         <Button disabled={update.isPending} onClick={() => update.mutate(item)} size="sm" type="button" variant="outline">تأیید تطبیق</Button>
       </div>)}
       {update.isError && <p role="alert">{update.error.message}</p>}
-    </div>
-  </details>;
+    </div>;
 }

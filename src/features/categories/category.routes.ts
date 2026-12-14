@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../../../shared/contracts/api";
-import { categoryBulkTokenInput, categoryFavoritesPatch, categoryInput, categoryPatch, categoryRuleInput, categoryTypeFor, suggestionInput } from "../../../shared/contracts/category";
+import { categoryBulkApplyInput, categoryBulkInput, categoryBulkTokenInput, categoryFavoritesPatch, categoryInput, categoryPatch, categoryRuleInput, categoryTypeFor, suggestionInput } from "../../../shared/contracts/category";
 import type { TransactionKind } from "../../../shared/contracts/transaction";
 import { json, parseJson } from "../../shared/http";
 import type { TransactionStorage } from "../transactions/transaction.storage";
@@ -39,25 +39,27 @@ export function createCategoryRoutes(storage: CategoryStorage | undefined, trans
       return json({ favorite });
     }
     if (path === "/api/categories/bulk-preview" && method === "POST") {
-      const { categoryId, ...cue } = await parseJson(request, categoryRuleInput);
+      const { categoryId, ...cue } = await parseJson(request, categoryBulkInput);
       await assertSelectableCategory(storage, categoryId, cue.kind);
-      if (!eligibleNote(cue.note)) throw new ApiError(400, "برای مرور گروهی یک توضیح کوتاه بدون شماره وارد کنید");
+      if (!eligibleNote(cue.note) || (cue.exclude && !eligibleNote(cue.exclude))) throw new ApiError(400, "برای مرور گروهی یک توضیح کوتاه بدون شماره وارد کنید");
       return json(await transactions.categoryBulk.preview(cue, categoryId, Date.now()));
     }
     if ((path === "/api/categories/bulk-apply" || path === "/api/categories/bulk-undo") && method === "POST") {
-      const { token } = await parseJson(request, categoryBulkTokenInput);
+      const action = path === "/api/categories/bulk-apply" ? "apply" : "undo";
+      const { token, ids } = action === "apply"
+        ? await parseJson(request, categoryBulkApplyInput)
+        : { ...await parseJson(request, categoryBulkTokenInput), ids: undefined };
       const operation = await transactions.categoryBulk.get(token);
       if (!operation) throw new ApiError(404, "پیش‌نمایش پیدا نشد");
-      const action = path === "/api/categories/bulk-apply" ? "apply" : "undo";
       const next = action === "apply" ? "applied" : "undone";
-      if (operation.state === next) return json({ status: next });
+      if (operation.state === next && !ids) return json({ status: next });
       if (action === "apply") {
         const target = (await storage.list()).find((category) => category.id === operation.categoryId);
         if (!target || target.archived || target.type !== categoryTypeFor(operation.kind)) {
           throw new ApiError(409, "دسته از زمان پیش‌نمایش تغییر کرده است");
         }
       }
-      const changed = await transactions.categoryBulk.transition(operation, action, Date.now());
+      const changed = await transactions.categoryBulk.transition(operation, action, Date.now(), ids);
       if (!changed) throw new ApiError(409, "تراکنش‌ها تغییر کرده‌اند یا مهلت اقدام گذشته است");
       return json({ status: next });
     }
@@ -67,7 +69,7 @@ export function createCategoryRoutes(storage: CategoryStorage | undefined, trans
       if (parentId) {
         const parent = (await storage.list()).find(({ id }) => id === parentId);
         if (!parent || parent.parentId || parent.archived || parent.type !== input.type) {
-          throw new ApiError(400, "دستهٔ اصلی معتبر نیست");
+          throw new ApiError(400, "دسته اصلی معتبر نیست");
         }
       } else {
         await storage.list();
@@ -108,7 +110,7 @@ export function createCategoryRoutes(storage: CategoryStorage | undefined, trans
       const input = await parseJson(request, categoryRuleInput);
       await assertSelectableCategory(storage, input.categoryId, input.kind);
       if (!eligibleNote(input.note)) throw new ApiError(400, "برای قاعده یک توضیح کوتاه بدون شماره وارد کنید");
-      const rule = { id: crypto.randomUUID(), categoryId: input.categoryId, kind: input.kind, enabled: true };
+      const rule = { id: crypto.randomUUID(), categoryId: input.categoryId, kind: input.kind, enabled: true, note: input.note };
       if (!await storage.createRule(rule, input.note)) throw new ApiError(409, "این قاعده تکراری است");
       return json({ rule }, { status: 201 });
     }
